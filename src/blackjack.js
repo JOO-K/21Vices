@@ -2315,13 +2315,13 @@ function drawRoyaleVeil(t) {
   R(0, 60, W, H - 60, 'rgba(6,3,1,0.72)');
   for (let y = 60; y < H; y += 2) for (let x = (y >> 1) & 1; x < W; x += 2) R(x, y, 1, 1, '#000');
   if (p === 'lobby' || (p === 'done' && !m)) {
-    textC('SIX SIT DOWN. ONE GETS UP.', TX, 74, '#ffd75a', 1, 2);
-    textC('EVERYONE STARTS WITH 100 COIN', TX, 96, '#f0e2bd');
-    textC('AND THE SAME THREE UPGRADES.', TX, 106, '#f0e2bd');
-    textC('LOWEST COIN OUT EVERY ' + CUT_EVERY + ' ROUNDS.', TX, 120, '#d9c9a0');
-    textC('GO BROKE AND YOU ARE OUT AT ONCE.', TX, 130, '#d9c9a0');
-    textC('ONE SHARED DECK A ROUND.', TX, 140, '#ffd75a');
-    textC('JOIN A QUEUE ON THE LEFT', TX, 150, (t / 400 | 0) & 1 ? '#ffd75a' : '#8a7a5a');
+    // 12-22 (Eric): no SIX SIT DOWN headline here, the strip already says it
+    textC('EVERYONE STARTS WITH 100 COIN', TX, 82, '#f0e2bd');
+    textC('AND THE SAME THREE UPGRADES.', TX, 92, '#f0e2bd');
+    textC('LOWEST COIN OUT EVERY ' + CUT_EVERY + ' ROUNDS.', TX, 108, '#d9c9a0');
+    textC('GO BROKE AND YOU ARE OUT AT ONCE.', TX, 118, '#d9c9a0');
+    textC('ONE SHARED DECK A ROUND.', TX, 132, '#ffd75a');
+    textC(DEV ? 'JOIN A QUEUE ON THE LEFT' : 'PLAY BOTS ON THE LEFT', TX, 148, (t / 400 | 0) & 1 ? '#ffd75a' : '#8a7a5a');
   } else if (p === 'queue') {
     textC('WAITING FOR PLAYERS', TX, 78, '#f0e2bd', 1, 2);
     textC(rz.count + ' / ' + SEATS, TX, 100, '#ffd75a', 3, 3);
