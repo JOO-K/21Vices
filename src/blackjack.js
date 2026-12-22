@@ -1963,13 +1963,15 @@ function drawCampScreen(t) {
 }
 
 /* the side panel: the act's road, small, and the foe's trick in full */
+// TESTING aids (the act list, ULTRA LUCK) only on this machine, never on the live site (12-22, Eric)
+const DEV = typeof location !== 'undefined' && /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
 function campButtons() {
   const sure = cz && cz.confirmAt && now - cz.confirmAt < 3000, bs = [];
-  if (cz) {                                         // TESTING (12-22, Eric): press the act's name for a list of acts; one starts a new run there
+  if (cz && DEV) {                                  // TESTING (12-22, Eric): press the act's name for a list of acts; one starts a new run there
     bs.push({ x: 6, y: 4, w: 58, h: 13, label: ACTS[cz.act].name + ' ~', col: BTN_COL[1], act: () => { cz.pick = !cz.pick; } });
     if (cz.pick) ACTS.forEach((a, k) => bs.push({ x: 6, y: 19 + k * 15, w: 110, h: 14, label: a.name + ' ' + a.title, col: BTN_COL[k === cz.act ? 2 : 3], act: () => newCampaign(k) }));
   }
-  bs.push({ x: 5, y: 140, w: 62, h: 11, label: cz && cz.ultra ? 'LUCK: ON' : 'ULTRA LUCK', col: BTN_COL[cz && cz.ultra ? 2 : 0], act: () => { cz.ultra = !cz.ultra; toast(cz.ultra ? 'ULTRA LUCK: BLACKJACK EVERY HAND' : 'ULTRA LUCK OFF', 1800); } });   // TESTING (12-22, Eric): every hand you are dealt is a blackjack
+  if (DEV) bs.push({ x: 5, y: 140, w: 62, h: 11, label: cz && cz.ultra ? 'LUCK: ON' : 'ULTRA LUCK', col: BTN_COL[cz && cz.ultra ? 2 : 0], act: () => { cz.ultra = !cz.ultra; toast(cz.ultra ? 'ULTRA LUCK: BLACKJACK EVERY HAND' : 'ULTRA LUCK OFF', 1800); } });   // TESTING (12-22, Eric): every hand you are dealt is a blackjack
   return [...bs, { x: 10, y: 101, w: 160, h: 15, label: sure ? 'ARE YOU SURE? PRESS AGAIN' : 'NEW RUN', col: BTN_COL[sure ? 0 : 3], act: giveUp }];
 }
 function drawCampRoad(t) {
@@ -1977,6 +1979,7 @@ function drawCampRoad(t) {
   for (let y = 4; y < AX_H - 4; y += 6) R(3, y, AX_W - 6, 1, '#301c0e');
   if (!cz) return;
   const a = ACTS[cz.act], done = state === 'actdone';
+  if (!DEV) text(a.name, 10, 8, '#ffd75a');
   text(a.title, 170 - tw(a.title), 8, '#b89a6a');
   R(10, 18, 160, 1, '#8a6a3a');
   a.foes.forEach((f, i) => {                        // 12-22 (Eric): a foe stays hidden until you reach it
