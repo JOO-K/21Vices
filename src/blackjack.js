@@ -1983,7 +1983,7 @@ function campButtons() {
     if (cz.pick) ACTS.forEach((a, k) => bs.push({ x: 6, y: 19 + k * 15, w: 110, h: 14, label: a.name + ' ' + a.title, col: BTN_COL[k === cz.act ? 2 : 3], act: () => newCampaign(k) }));
   }
   if (DEV) bs.push({ x: 5, y: 140, w: 62, h: 11, label: cz && cz.ultra ? 'LUCK: ON' : 'ULTRA LUCK', col: BTN_COL[cz && cz.ultra ? 2 : 0], act: () => { cz.ultra = !cz.ultra; toast(cz.ultra ? 'ULTRA LUCK: BLACKJACK EVERY HAND' : 'ULTRA LUCK OFF', 1800); } });   // TESTING (12-22, Eric): every hand you are dealt is a blackjack
-  return [...bs, { x: 10, y: 101, w: 160, h: 15, label: sure ? 'ARE YOU SURE? PRESS AGAIN' : 'NEW RUN', col: BTN_COL[sure ? 0 : 3], act: giveUp }];
+  return [...bs, { x: 10, y: 90, w: 160, h: 15, label: sure ? 'ARE YOU SURE? PRESS AGAIN' : 'NEW RUN', col: BTN_COL[sure ? 0 : 3], act: giveUp }];
 }
 function drawCampRoad(t) {
   R(0, 0, AX_W, AX_H, '#1c100a'); R(2, 2, AX_W - 4, AX_H - 4, '#c9912a'); R(3, 3, AX_W - 6, AX_H - 6, '#2a180c');
@@ -1994,26 +1994,24 @@ function drawCampRoad(t) {
   text(a.title, 170 - tw(a.title), 8, '#b89a6a');
   R(10, 18, 160, 1, '#8a6a3a');
   a.foes.forEach((f, i) => {                        // 12-22 (Eric): a foe stays hidden until you reach it
-    const x = 12 + i * 41, y = 30, beat = i < cz.foe || done, on = i === cz.foe && !done, seen = i <= cz.foe || done;
-    if (i) R(x - 12, y + 13, 11, 2, beat || on ? '#c9912a' : '#4a3218');
+    const x = 7 + i * 44, y = 26, beat = i < cz.foe || done, on = i === cz.foe && !done, seen = i <= cz.foe || done;   // 12-22: a little wider apart, for the larger names
+    if (i) R(x - 15, y + 13, 14, 2, beat || on ? '#c9912a' : '#4a3218');
     R(x - 1, y - 1, 30, 30, on ? ((t / 300 | 0) & 1 ? '#fff' : '#ffd75a') : f.boss ? '#8c1c1c' : '#5a3618');
     R(x, y, 28, 28, '#140b06');
     drawFace(f.id, x + 2, y + 2, 1, !seen && !beat);   // 12-22 (Eric): every face shown, greyed until you reach it (no ? or X)
-    mini(ONE[f.id] || f.short, x + 14, y + 32, on ? '#ffd75a' : seen ? '#b89a6a' : '#6a5238');
-    mini(short(f.coin), x + 14, y + 39, seen ? '#8a7a5a' : '#5a4426');
+    textC(ONE[f.id] || f.short, x + 14, y + 32, on ? '#ffd75a' : seen ? '#d9c9a0' : '#6a5238');   // 12-22 (Eric): name and coin in the larger letter
+    textC(short(f.coin), x + 14, y + 42, seen ? '#b89a6a' : '#5a4426');
   });
-  R(10, 79, 160, 1, '#8a6a3a');
-  const f = foe();
-  if (!done) { mini('FACING', 90, 83, '#8a7a5a'); mini(f.name, 90, 91, '#f0e2bd'); }
-  else mini('ACT CLEARED', 90, 87, '#ffd75a');
+  R(10, 80, 160, 1, '#8a6a3a');
+  if (done) mini('ACT CLEARED', 90, 84, '#ffd75a');   // (no FACING line: the lit portrait says it)
   campButtons().forEach((b, k) => {
     R(b.x - 1, b.y - 1, b.w + 2, b.h + 2, k === axSel ? '#ffd75a' : '#000'); R(b.x, b.y, b.w, b.h, b.col[0]); R(b.x, b.y, b.w, 2, b.col[1]); R(b.x, b.y + b.h - 2, b.w, 2, b.col[2]);
     textC(b.label, b.x + b.w / 2, b.y + Math.floor((b.h - 7) / 2), '#fff', 1, 1, '#000');
   });
   const bb = campBestRec();
-  textC('YOUR BEST', 90, 120, '#b89a6a');
-  textC(bestLabel(), 90, 130, '#f0e2bd');
-  if (bb.n >= BEST_ALL() && bb.ms) mini('IN ' + clock(bb.ms), 90, 141, '#ffd75a');   // the time, only for the whole climb
+  textC('YOUR BEST', 90, 112, '#b89a6a');
+  textC(bestLabel(), 90, 122, '#f0e2bd');
+  if (bb.n >= BEST_ALL() && bb.ms) mini('IN ' + clock(bb.ms), 90, 133, '#ffd75a');   // the time, only for the whole climb
 }
 
 /* ------------------------------------------------------------------ royale: the table of six */
