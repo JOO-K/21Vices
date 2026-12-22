@@ -1669,7 +1669,7 @@ function fightEnd(end) {
     for (let i = 0; i < 40; i++) coins.push({ x: 10 + Math.random() * 290, y: -12 - Math.random() * 150, vx: (Math.random() - 0.5) * 30, vy: 40 + Math.random() * 60 });
     if (cz.foe >= a.foes.length - 1) {             // the boss: the act is cleared (a reload from here starts the next act's map)
       state = 'actdone'; cz.rare = false; cz.shopped = false; sfx.bj(); say('cActDone');
-      if (ACTS[cz.act + 1]) { const o = { v: 3, act: cz.act + 1, foe: 0, bank, slots, meter, stage: 'intro', ms: Math.round(cz.ms || 0) }; try { localStorage.setItem(CAMP_KEY, JSON.stringify(o)); } catch (e) { /* private mode */ } }
+      if (ACTS[cz.act + 1]) { const o = { v: 3, act: cz.act + 1, foe: 0, bank: ACTS[cz.act + 1].foes[0].coin, slots, meter, stage: 'intro', ms: Math.round(cz.ms || 0) }; try { localStorage.setItem(CAMP_KEY, JSON.stringify(o)); } catch (e) { /* private mode */ } }
       else try { localStorage.removeItem(CAMP_KEY); } catch (e) { /* private mode */ }
     }
     else { state = 'fightwon'; sfx.win(); say('cWon'); cz.foe++; saveCamp('intro'); }
@@ -1711,7 +1711,7 @@ function drawShop(t) {
   const sh = cz.shop && cz.shop[offerSel];
   if (sh && draftRow === 0) { const ln = UP_SCROLL[sh.tp].join(' '), w = miniW(ln) + 8; R(TX - w / 2 | 0, 154, w, 9, 'rgba(12,6,3,0.85)'); mini(ln, TX, 156, '#f0e2bd'); }   // what the one you are on does
 }
-function nextAct() { cz.act++; cz.foe = 0; cz.rare = false; sfx.coin(); goMap(); }
+function nextAct() { cz.act++; cz.foe = 0; cz.rare = false; bank = ACTS[cz.act].foes[0].coin; runBest = bank; creditBlink = performance.now(); sfx.coin(); goMap(); }   // 12-22 (Eric): a new act starts you level with its first foe's coin
 function newCampaign(act = 0) {                      // act > 0: TESTING (the act list in the side panel) - straight to that act, with its first foe's coin
   try { localStorage.removeItem(CAMP_KEY); } catch (e) { /* private mode */ }
   queue = []; handId++;                                // whatever was still due on the table is dropped
