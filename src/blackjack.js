@@ -1341,6 +1341,13 @@ function drawPanel(t) {
     textC('UPGRADE', 265, 73, UP_COL[tp]);
     R(243, 82, 44, 1, '#b89a62');
     UP_SCROLL[tp].forEach((ln, k) => textC(ln, 265, 86 + k * 8, '#2a1408'));
+  } else if (campaign && cz && cz.tricks[hoverTrick]) {   // 12-22 (Eric): a foe's trick under the pointer: the same scroll, saying what it does
+    const ab = cz.tricks[hoverTrick][0], nm = ABILITY[ab].name;
+    R(PX - 2, 61, PW + 4, 61, '#3e2714');
+    g.drawImage(scrollSpr, 218, 62);
+    if (tw(nm) <= 66) textC(nm, 265, 73, '#8c1010'); else mini(nm, 265, 74, '#8c1010');
+    R(243, 82, 44, 1, '#b89a62');
+    ABILITY[ab].lines.filter(Boolean).forEach((ln, k) => mini(ln, 265, 87 + k * 8, '#2a1408'));
   }
 }
 function drawBroke(t) {
@@ -1831,12 +1838,6 @@ function drawFoeTags(t) {
     const on = (ab === 'checkid' && cz.idOn) || (ab === 'peek' && cz.dk) || (ab === 'jolly' && cz.jolly) || (ab === 'half' && cz.half), used = k <= 0 && !on;
     mini(ABILITY[ab].name + (on ? ' ON' : used ? '' : ' X' + k), x + 29, y + 3 + i * 8, on ? '#e8964a' : used ? '#5a4426' : '#f0e2bd');
   });
-  const ht = cz.tricks[hoverTrick];                // 12-22 (Eric): the pointer on a trick shows what it does, like hovering your own upgrades
-  if (ht) {
-    const ls = ABILITY[ht[0]].lines.filter(Boolean), bw = Math.max(...ls.map(miniW), miniW(ABILITY[ht[0]].name)) + 12, bx = Math.min(212 - bw, x + 29 - bw / 2) | 0, by = y + h + 2, bh = 12 + ls.length * 7;
-    R(bx - 1, by - 1, bw + 2, bh + 2, '#000'); R(bx, by, bw, bh, '#ead9b0'); R(bx + 1, by + 1, bw - 2, 1, '#b89a6a');
-    mini(ABILITY[ht[0]].name, bx + bw / 2, by + 3, '#8c1010'); ls.forEach((ln, k) => mini(ln, bx + bw / 2, by + 10 + k * 7, '#2a1408'));
-  }
 }
 function drawCampFelt(t) {
   const f = foe();
