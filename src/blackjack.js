@@ -1394,26 +1394,30 @@ function drawScores(t, attract) {
 }
 
 const HB = { x: 32, y: 24, w: 256, h: 192 };       // 80% of the picture each way
-const HELP = [[52, 'BEAT THE DEALER: GET CLOSER TO 21.'], [61, 'GO OVER 21 AND YOU ARE BUST.'],
-  [73, 'CARDS 2-10 COUNT AS SHOWN.'], [82, 'J, Q AND K COUNT 10. AN ACE IS 1 OR 11.'],
-  [94, 'ARROWS + ENTER: BET, THEN HIT OR STAND.'], [103, 'THE DEALER MUST DRAW UNTIL 17.'], [112, 'ACE + A TEN IS BLACKJACK: PAYS 3 TO 2.'],
-  [183, 'YOU HOLD THREE. STAKE BIG TO EARN MORE:'], [192, 'A FULL BAR OFFERS YOU THREE. TAKE ONE.']];
-const HELP_CAP = { dealer: ['DEALER', 'DRAWS'], high: ['7 OR', 'HIGHER'], low: ['7 OR', 'LOWER'] };
+// HOW TO PLAY (12-22, Eric: smaller, simpler; the upgrades on a page of their own; no key instructions, no red footer)
+let helpPage = 0;
+const HELP_RULES = ['BEAT THE DEALER: GET CLOSER TO 21.', 'GO OVER 21 AND YOU ARE BUST.', 'CARDS 2 TO 10 COUNT AS SHOWN.', 'J, Q AND K COUNT 10. AN ACE IS 1 OR 11.', 'DEALER STANDS ON 17.', 'BLACKJACK PAYS 3 TO 2.'];
+const helpBtn = () => (helpPage ? { x: HB.x + 10, y: HB.y + HB.h - 22, w: 62, h: 14, label: '< RULES' } : { x: HB.x + HB.w - 82, y: HB.y + HB.h - 22, w: 72, h: 14, label: 'UPGRADES >' });
 function drawHelp(t) {
   const { x, y, w, h } = HB, ink = '#2a1408', red = '#8c1010', rule = '#b89a6a';
   R(0, 0, W, H, 'rgba(10,5,2,0.6)');
   R(x - 2, y - 2, w + 4, h + 4, '#000'); R(x - 1, y - 1, w + 2, h + 2, '#c9912a'); R(x, y, w, h, '#ead9b0');
   R(x + 3, y + 3, w - 6, 1, rule); R(x + 3, y + h - 4, w - 6, 1, rule); R(x + 3, y + 3, 1, h - 6, rule); R(x + w - 4, y + 3, 1, h - 6, rule);
-  textC('HOW TO PLAY', 160, 32, red, 2, 2);
+  textC(helpPage ? 'UPGRADES' : 'HOW TO PLAY', 160, 32, red, 2, 2);
   R(x + 40, 48, w - 80, 1, rule);
   R(x + w - 21, y + 6, 15, 15, '#000'); R(x + w - 20, y + 7, 13, 13, (t / 300 | 0) & 1 ? '#a8322c' : red); text('X', x + w - 16, y + 10, '#fff');
-  for (const [ly, s] of HELP) if (!royale || ly < 180) textC(campaign ? (CAMP_HELP[ly] || s) : s, 160, ly, ink);
-  if (royale) { textC('STAKE 1/4 OR MORE TO FILL THE BAR', 160, 183, ink); textC('(1/8 EARNS NOTHING). A FULL BAR: PICK ONE.', 160, 192, ink); }
-  textC('UPGRADES: PRESS UP, THEN ENTER (OR TAP)', 160, 123, red);
-  UPGRADES.forEach((tp, i) => g.drawImage(cardSpr[tp], 0, 0, 28, 48, 49 + i * 38, 132, 28, 48));   // all six kinds; each says what it does on its face
-  if (royale) textC('LOWEST OUT EVERY ' + CUT_EVERY + ' ROUNDS. BROKE = OUT.', 160, 203, red);
-  else if (campaign) textC('3 HANDS A FOE. FINISH WITH MORE COIN.', 160, 203, red);
-  else textC(SCORE_END ? HANDS + ' HANDS. SCORE: YOUR SILVER AT THE END.' : (HANDS ? HANDS + ' HANDS. ' : '') + 'SCORE: THE MOST SILVER YOU HELD.', 160, 203, red);
+  if (!helpPage) {
+    const lines = HELP_RULES.slice();
+    if (campaign) lines.splice(4, 0, 'YOU, THEN THE FOE, THEN THE DEALER.', 'AFTER 3 HANDS, MORE COIN WINS.');
+    else if (royale) lines.push('LOWEST COIN OUT EVERY ' + CUT_EVERY + ' ROUNDS. BROKE = OUT.');
+    lines.forEach((ln, k) => mini(ln, 160, 62 + k * 14, ink));
+  } else {                                          // every kind, by how rare it is
+    const row = (label, col, tps, y0) => { mini(label, 160, y0, col); const n = tps.length, x0 = 160 - (n * 34 - 6) / 2; tps.forEach((tp, i) => g.drawImage(cardSpr[tp], 0, 0, 28, 48, Math.round(x0 + i * 34), y0 + 8, 28, 48)); };
+    row('COMMON', '#6a4a20', UPGRADES.filter(tp => TIER[tp] === 'common'), 54);
+    mini('RARE', 120, 116, TIER_COL.rare); g.drawImage(cardSpr.dealer, 0, 0, 28, 48, 106, 124, 28, 48);
+    mini('EPIC', 200, 116, TIER_COL.epic); g.drawImage(cardSpr.parley, 0, 0, 28, 48, 186, 124, 28, 48);
+  }
+  const b = helpBtn(); R(b.x - 1, b.y - 1, b.w + 2, b.h + 2, '#000'); R(b.x, b.y, b.w, b.h, '#8a5a1c'); R(b.x, b.y, b.w, 1, '#d9a860'); textC(b.label, b.x + b.w / 2, b.y + 4, '#fff');
 }
 
 function draw(dt) {
@@ -1568,7 +1572,6 @@ function frame(ts) {
 // take back a bad hand.
 const CAMP_KEY = 'tl:campaign', CAMP_BEST = 'tl:campaign-best';
 const CAMP_SCREENS = new Set(['map', 'intro', 'fightwon', 'runover', 'actdone', 'shop']);
-const CAMP_HELP = { 103: 'YOU, THEN THE FOE, THEN THE DEALER.' };
 const foe = () => ACTS[cz.act].foes[cz.foe];
 // THE FACES: the little 24 x 24 drawings in campaign.js (12-22, Eric: "keep the original ones, they were cuter").
 // faceSpr[id] = 24 x 24; faceBig[id] = the same doubled, pixel for pixel; faceDim[id] = greyed (a foe not reached yet)
@@ -2401,7 +2404,8 @@ function onKey(e) {
   e.preventDefault(); e.stopPropagation();
   if (e.type !== 'keydown' || (e.repeat && !(naming && k.startsWith('Arrow')))) return;
   audioInit();
-  if (k === 'Escape' || (k === 'i' && !naming)) { helpOn = !helpOn; sfx.btn(); return; }   // INFO: the how-to-play notice
+  if (k === 'Escape' || (k === 'i' && !naming)) { helpOn = !helpOn; helpPage = 0; sfx.btn(); return; }   // INFO: the how-to-play notice
+  if (helpOn && (k === 'ArrowRight' || k === 'ArrowLeft' || k === 'd' || k === 'a')) { helpPage = k === 'ArrowRight' || k === 'd' ? 1 : 0; sfx.btn(); return; }   // its two pages
   if (helpOn) { helpOn = false; sfx.btn(); return; }                // any other key folds it away
   const wasIdle = isAttract(performance.now());
   idleAt = performance.now();
@@ -2457,10 +2461,11 @@ function onDown(e) {
   audioInit();
   const [x, y] = pt(e);
   if (helpOn) {                                     // the X, or anywhere off the notice, closes it; the notice itself eats the tap
+    const hb = helpBtn(); if (x >= hb.x && x <= hb.x + hb.w && y >= hb.y && y <= hb.y + hb.h) { helpPage = 1 - helpPage; sfx.btn(); return; }
     if (x < HB.x || x > HB.x + HB.w || y < HB.y || y > HB.y + HB.h || (x >= HB.x + HB.w - 24 && y <= HB.y + 24)) { helpOn = false; sfx.btn(); }
     return;
   }
-  if (y >= 10 && y <= 40 && x >= 8 && x <= 58) { helpOn = true; sfx.btn(); return; }
+  if (y >= 10 && y <= 40 && x >= 8 && x <= 58) { helpOn = true; helpPage = 0; sfx.btn(); return; }
   if (y >= 10 && y < 26 && x >= 272 && x <= 312) { toggleMute(); return; }
   if (y >= 26 && y <= 40 && x >= 272 && x <= 312) { toggleCrt(); return; }
   const wasIdle = isAttract(performance.now());
@@ -2619,4 +2624,4 @@ export function stop() {
 }
 
 // the page's own "How to play" link opens the same notice
-export function help(v) { if (running) helpOn = v == null ? !helpOn : !!v; }
+export function help(v) { if (running) { helpOn = v == null ? !helpOn : !!v; helpPage = 0; } }
