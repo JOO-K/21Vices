@@ -211,6 +211,7 @@ let offers = [], offerSel = 0, draftRow = 0, pickTp = null, slotSel = 0;   // th
 // round's dealer cards (in Royale the dealer has his own shoe, the same for every seat); racts = what you chose this hand
 let royale = false, rz = null, dshoe = null, racts = '', rbet = 0, rWarned = false, rPick = null;   // rPick = the upgrade you took this round ({ i, slot }), sent with your bet
 let practice = false, seedStr = '';
+let hoverTrick = -1;                                   // which of the foe's tricks the pointer is on (its description shows)
 let campaign = false, cz = null, faceSpr = {}, foeCardSpr = {}, campName = '', campSpr = null, foeHand = [], foeHand2 = [], foeIdx = 0, foeHole = true;   // CAMPAIGN (campaign.js): the run; the foes' faces; the foe's name in the strip                   // practice = random cards, nothing counts toward the day
 let meter = 0;                                        // how far toward the next upgrade offer (1 = an offer is due)
 // the smallest bet button allowed on the hand about to be played: 0 = any, 1 = 1/4 and up, 3 = Double or Nothing only
@@ -1830,6 +1831,12 @@ function drawFoeTags(t) {
     const on = (ab === 'checkid' && cz.idOn) || (ab === 'peek' && cz.dk) || (ab === 'jolly' && cz.jolly) || (ab === 'half' && cz.half), used = k <= 0 && !on;
     mini(ABILITY[ab].name + (on ? ' ON' : used ? '' : ' X' + k), x + 29, y + 3 + i * 8, on ? '#e8964a' : used ? '#5a4426' : '#f0e2bd');
   });
+  const ht = cz.tricks[hoverTrick];                // 12-22 (Eric): the pointer on a trick shows what it does, like hovering your own upgrades
+  if (ht) {
+    const ls = ABILITY[ht[0]].lines.filter(Boolean), bw = Math.max(...ls.map(miniW), miniW(ABILITY[ht[0]].name)) + 12, bx = Math.min(212 - bw, x + 29 - bw / 2) | 0, by = y + h + 2, bh = 12 + ls.length * 7;
+    R(bx - 1, by - 1, bw + 2, bh + 2, '#000'); R(bx, by, bw, bh, '#ead9b0'); R(bx + 1, by + 1, bw - 2, 1, '#b89a6a');
+    mini(ABILITY[ht[0]].name, bx + bw / 2, by + 3, '#8c1010'); ls.forEach((ln, k) => mini(ln, bx + bw / 2, by + 10 + k * 7, '#2a1408'));
+  }
 }
 function drawCampFelt(t) {
   const f = foe();
@@ -2493,8 +2500,10 @@ function onMove(e) {
   if (state === 'draft') for (let k = 0; k < 3; k++) { const cx = 46 + k * 66; if (x >= cx - 20 && x <= cx + 20 && y >= 70 + DY && y <= 158 + DY) { offerSel = k; draftRow = 0; } }
   if (!helpOn && (state === 'bet' || state === 'deal' || state === 'play' || state === 'dealer' || state === 'result' || state === 'draft' || state === 'replace')) for (let k = 0; k < MAX_TOKENS; k++) { const r = invRect(k); if (x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h) hoverUp = k; }
   if (i >= 0 && state !== 'name') sel = i;
+  hoverTrick = -1;                                  // the foe's tricks, top right of the felt
+  if (campaign && cz && x >= 122 && x < 180) { const k = Math.floor((y - DY - 60) / 8); if (k >= 0 && k < cz.tricks.length && !(state === 'bet' || CAMP_SCREENS.has(state) || state === 'draft' || state === 'replace')) hoverTrick = k; }
 }
-function onLeave() { hoverUp = -1; dragY = null; }
+function onLeave() { hoverTrick = -1; hoverUp = -1; dragY = null; }
 function onWheel(e) { if (state !== 'over') return; e.preventDefault(); scroll += Math.sign(e.deltaY) * ROWH; }
 function onUp() { dragY = null; }
 function eat(e) { e.stopPropagation(); if (e.type === 'contextmenu') e.preventDefault(); }
