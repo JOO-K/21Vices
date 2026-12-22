@@ -1,0 +1,159 @@
+/* TAVERNLUCKY: the world the court cards come from. A dark oak wall by candlelight, a parchment notice nailed up
+   in the corner, and the card table seen through an old tube in the middle. */
+:root {
+  --wall: #150c07;
+  --paper: #e6d5a6;
+  --paper2: #d6c18a;
+  --ink: #2a1a0e;
+  --ink2: #5c4426;
+  --ink3: #8a7046;
+  --line: #b79c64;
+  --red: #7a1616;           /* oxblood: the one accent */
+  --gold: #e6c35a;
+  --side: 286px;
+  --pad: 30px;
+  --black: 'Grenze Gotisch', 'IM Fell English', Georgia, serif;   /* blackletter with a V that reads as a V */
+  --text: 'IM Fell English', Georgia, 'Times New Roman', serif;
+  --caps: 'IM Fell English SC', 'IM Fell English', Georgia, serif;
+  --num: 'Times New Roman', Times, serif;            /* IM Fell's old-style 1 and 0 read as I and o: figures use this */
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; }
+body {
+  margin: 0; color: var(--ink); overflow: hidden; background: #0c0806;
+  font: 400 16px/1.4 var(--text);
+}
+/* the idle background: a dithered pixel scene of the tavern and its court (src/bg.js), one picture pixel = 4 screen pixels */
+/* Infinite mode's side panel: a second, small tube on the left between the ribbons and the dealer (the game draws
+   its picture, 180 x 136; the page shows it through the same CRT as the table) */
+.aux-host { position: fixed; left: 16px; top: 316px; width: 292px; aspect-ratio: 180 / 136; z-index: 4; }   /* site.js placeAux() sets the real place and size */
+.aux-host[hidden] { display: none; }
+.aux-host canvas { position: absolute; inset: 0; display: block; width: 100%; height: 100%; }
+.aux-host canvas.arc-crt { z-index: 1; pointer-events: none; }
+.aux-host canvas.arc-src { z-index: 2; opacity: 0; inset: 6%; width: 88% !important; height: 88% !important; }
+.aux-host.raw canvas.arc-src { opacity: 1 !important; }
+@media (max-width: 1180px) { .aux-host { position: relative; left: auto; top: auto; margin: 10px auto 0; } }
+/* the dealer: a flat pixel figure over the hall, lower left (src/dealer2d.js sizes it) */
+#dealer { position: fixed; right: 26px; bottom: 0; z-index: 1; image-rendering: pixelated; image-rendering: crisp-edges; pointer-events: none; filter: drop-shadow(0 6px 10px rgba(0, 0, 0, .7)); }
+/* what the dealer is calling: a round speech bubble above him, a little to the right (dealer2d.js places it) */
+#say { position: fixed; right: 194px; bottom: 300px; z-index: 3; max-width: 190px; padding: 9px 16px 10px; pointer-events: none; opacity: 0; transform: translateY(6px) scale(.96); transform-origin: calc(100% - 20px) 100%; transition: opacity .18s, transform .18s;
+  background: #f1e6c8; border: 2px solid #16110d; border-radius: 22px; box-shadow: 0 6px 16px rgba(0, 0, 0, .6); color: #2a1a0e; font: italic 400 17px/1.2 var(--text); text-align: center; }
+#say::after { content: ''; position: absolute; right: 20px; bottom: -9px; width: 14px; height: 14px; background: inherit; border-right: 2px solid #16110d; border-bottom: 2px solid #16110d; border-radius: 0 0 5px 0; transform: skewX(18deg) rotate(45deg); }   /* the point, down toward his head */
+#say.on { opacity: 1; transform: none; }
+#say[data-mood="sour"] { background: #f3d6c8; }
+@media (max-width: 1180px) { #dealer, #say { display: none; } }
+@media (prefers-reduced-motion: reduce) { #say { transition: none; } }
+#bg { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 0; image-rendering: pixelated; image-rendering: crisp-edges; pointer-events: none; }
+button { font: inherit; color: inherit; }
+
+/* ---------------------------------------------------------------- upper left: the house's name, big, straight on the wall (12-21: no parchment sheet) */
+.side {
+  position: fixed; left: 0; top: 22px; width: calc(var(--side) + var(--pad)); padding-left: var(--pad); z-index: 5;   /* starts at the page edge so the ribbons can reach it */
+  max-height: calc(100vh - 44px); overflow: visible;
+  display: flex; flex-direction: column; gap: 14px;
+  color: var(--paper); text-shadow: 0 2px 0 #0c0604, 0 0 14px #0c0604, 0 0 4px #0c0604;
+}
+.side::-webkit-scrollbar { display: none; }
+.s-name { margin: 0; font: 700 58px/.95 var(--black); letter-spacing: .005em; color: var(--gold); }
+.s-name::first-letter { color: #d8463a; }
+/* 12-23: the date, the countdown and the username are DM Sans semibold */
+.s-date { margin: 10px 0 0; color: var(--paper); font: 600 16px/1.35 'DM Sans', sans-serif; }
+.s-date span:first-child { display: block; font-size: 13px; color: #b9a67c; }
+.s-date b { font-style: normal; font-weight: 600; color: #fff3c4; font-variant-numeric: tabular-nums; }
+.s-dot { display: none; }
+
+/* the ways to play: RIBBONS that come out from the left edge of the page, so they read as things to press (12-22).
+   Each is a strip of dirty parchment with a swallow-tail end; the one you are playing is pulled further out and lit */
+/* your name, above the ribbons: reads as a line of the page until you click it */
+.s-who { display: block; margin: 12px 0 2px; }
+/* 12-23: no label. An empty box says "Username" in its own place; a name is just the name. Blackletter, the regular weight */
+.s-who input { width: 190px; padding: 2px 6px 4px; background: rgba(10, 6, 3, .55); border: 0; border-bottom: 1px dashed #8a6a3a; border-radius: 0; color: #fff3c4; font: 400 26px/1.1 'Grenze Gotisch', serif; letter-spacing: .02em; outline: none; }
+.s-who input::placeholder { color: #8f7d58; opacity: 1; }
+.s-who input:hover { border-bottom-color: #e6b84a; }
+.s-who input:focus { background: rgba(10, 6, 3, .85); border-bottom: 1px solid #ffd75a; }
+.s-modes { display: flex; flex-direction: column; gap: 10px; margin: 10px 0 0 calc(var(--pad) * -1); align-items: flex-start; }
+.s-mode {
+  display: flex; align-items: center; gap: 14px; height: 44px; width: 236px; padding: 0 30px 2px var(--pad); border: 0; cursor: pointer; text-align: left; text-shadow: none;
+  font: 700 28px/1 var(--black); color: #4a3620;
+  background: linear-gradient(#cdb680 0, #b79b64 12%, #c9b17a 50%, #a88a56 88%, #8a6a3a 100%);
+  clip-path: polygon(0 0, 100% 0, calc(100% - 16px) 50%, 100% 100%, 0 100%);
+  filter: drop-shadow(0 4px 6px rgba(0, 0, 0, .55)); transform: translateX(-14px); transition: transform .16s, width .16s;
+}
+.s-mode:hover { transform: translateX(-4px); color: #2a1a0e; }
+.s-mode.on { width: 262px; transform: none; color: #2a1408; background: linear-gradient(#f0e2b6 0, #e2cf9c 12%, #e6d3a0 50%, #cdb47c 88%, #a88a56 100%); }
+.s-mode.on span::first-letter { color: var(--red); }
+.s-mode small.coin, .s-mode.on small.coin { margin-left: auto; font: 400 19px var(--num); letter-spacing: 0; color: #2a1408; }
+.s-mode small.coin::before { box-shadow: 0 0 0 1px #2a1a0e; }
+@media (prefers-reduced-motion: reduce) { .s-mode { transition: none; } }
+
+.s-block { padding-top: 10px; border-top: 1px solid rgba(230, 195, 90, .28); }
+.s-play { display: none; }                         /* your day and the board: only once an attempt is under way */
+body.live .s-play { display: block; }
+.s-block h2 { margin: 0 0 4px; font: 400 14px var(--caps); letter-spacing: .1em; color: #b9a67c; }
+.s-block h2 span { letter-spacing: 0; font: italic 400 13px var(--text); margin-left: 6px; }
+.s-big { font: 400 44px/1 var(--num); color: #fff3c4; font-variant-numeric: tabular-nums; }
+.s-sub { margin: 4px 0 0; color: #cdbb90; font: italic 400 15px var(--num); }
+.s-stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin: 12px 0 0; }
+.s-stats dt { font: 400 11px var(--caps); letter-spacing: .04em; color: #b9a67c; }
+.s-stats dd { margin: 1px 0 0; font: 400 18px var(--num); white-space: nowrap; font-variant-numeric: tabular-nums; }
+/* money is silver: a small coin before every sum */
+.coin::before { content: ''; display: inline-block; width: .62em; height: .62em; margin-right: .16em; border-radius: 50%; vertical-align: .02em; background: radial-gradient(circle at 35% 30%, #f4f6f8, #b3b8c0 60%, #6a6f78); box-shadow: 0 0 0 1px #3a3e46; }
+
+.s-week { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; margin-top: 12px; }
+.s-day { text-align: center; font: 400 11px var(--caps); color: #8f7d58; }
+.s-day i { display: block; height: 26px; position: relative; overflow: hidden; margin-bottom: 3px; border-bottom: 1px solid rgba(230, 195, 90, .35); background: rgba(12, 6, 4, .45); }
+.s-day i::after { content: ''; position: absolute; left: 3px; right: 3px; bottom: 0; height: var(--h, 0%); background: #8f7d58; }
+.s-day.now i::after { background: var(--gold); }
+.s-day.now { color: var(--paper); }
+
+.s-btn {
+  margin-top: 12px; width: 100%; padding: 8px 12px; cursor: pointer; border-radius: 2px; text-shadow: none;
+  border: 1px solid #4a0c0c; background: var(--red); color: #f4ead0; font: 400 15px var(--caps); letter-spacing: .06em;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .18), 0 4px 12px rgba(0, 0, 0, .5);
+}
+.s-btn:hover { background: #8c1c1c; }
+.s-btn:disabled { color: #8f7d58; border-color: rgba(230, 195, 90, .25); background: rgba(12, 6, 4, .4); box-shadow: none; cursor: default; }
+
+.s-board { list-style: none; margin: 0; padding: 0; font: 400 17px/1.5 var(--num); font-variant-numeric: tabular-nums; }
+.s-board li { display: grid; grid-template-columns: 22px 1fr auto; color: #cdbb90; border-bottom: 1px dotted rgba(230, 195, 90, .3); }
+.s-board li span:first-child { color: #8f7d58; }
+.s-board li:first-child:not(.s-empty) { color: var(--gold); }
+.s-board li.me { color: #fff3c4; }
+.s-board .s-empty { display: block; border: 0; font-style: italic; font-size: 14px; color: #b9a67c; }
+
+.s-link { align-self: flex-start; padding: 0; border: 0; background: none; cursor: pointer; color: #cdbb90; text-shadow: inherit; font: italic 400 17px var(--text); text-decoration: underline; text-underline-offset: 3px; }
+.s-link:hover { color: #fff3c4; }
+
+/* ---------------------------------------------------------------- the tube: no cabinet; the picture fades out to the wall (crt.js draws it see-through at the edge) */
+.stage { position: fixed; inset: 0; display: grid; place-items: center; z-index: 1; }
+.arc-host {
+  position: relative; aspect-ratio: 4 / 3;
+  width: min(calc(100vw - (var(--side) + var(--pad) * 2) * 2), calc((100vh - 40px) * 4 / 3));
+  filter: drop-shadow(0 0 60px rgba(0, 0, 0, .7));
+}
+.arc-host canvas { position: absolute; inset: 0; display: block; width: 100%; height: 100%; }
+.arc-host canvas.arc-crt { z-index: 1; pointer-events: none; }
+/* CRT off: the tube is hidden and the game's own canvas is shown as it is, hard pixels and all */
+.arc-host.raw canvas.arc-crt { display: none; }
+.arc-host.raw canvas.arc-src { opacity: 1 !important; box-shadow: 0 0 0 2px #1c100a, 0 18px 50px rgba(0, 0, 0, .7); }
+/* the witch's fingers: hooked over the top edge of the sign board (about 8% down the tube there; the frame above it is near black), left of the "21", tilted a touch to follow the bulge. Sized as a share of the tube so they stay put */
+.arc-host canvas.witch { inset: auto; left: 18.1%; top: 7.9%; width: 17%; height: auto; aspect-ratio: 130 / 80; z-index: 3; pointer-events: none; filter: blur(.4px); transform: rotate(-1.6deg); transform-origin: 50% 0; }
+.arc-host canvas.arc-src { z-index: 2; opacity: 0; inset: 6%; width: 88% !important; height: 88% !important; } /* = crt.js PIC; !important beats the size the game sets on its own canvas */                   /* the game's own canvas: unseen, but it still takes the clicks */
+.arc-msg { position: absolute; inset: 0; display: grid; place-items: center; text-align: center; color: var(--paper); font: 400 22px/1.4 var(--text); }
+
+.toast {
+  position: fixed; left: 50%; bottom: 26px; transform: translate(-50%, 20px); z-index: 20; opacity: 0; pointer-events: none;
+  padding: 8px 18px; border-radius: 2px; background: var(--paper); border: 1px solid #6a4a22; color: var(--ink); font-style: italic;
+  box-shadow: 0 8px 22px rgba(0, 0, 0, .6); transition: opacity .2s, transform .2s;
+}
+.toast.on { opacity: 1; transform: translate(-50%, 0); }
+
+/* narrow windows and phones: the notice goes above the table and the page scrolls */
+@media (max-width: 1180px) {
+  body { overflow: auto; }
+  .side { position: relative; left: auto; top: auto; width: auto; max-width: 420px; max-height: none; margin: 14px auto 0; padding: 0 16px; }
+  .stage { position: relative; inset: auto; padding: 18px 0 40px; }
+  .arc-host { width: min(calc(100vw - 24px), calc((100vh - 80px) * 4 / 3)); }
+  .s-week { display: none; }
+}
+@media (prefers-reduced-motion: reduce) { .toast { transition: none; } }
