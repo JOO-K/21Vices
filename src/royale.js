@@ -126,7 +126,7 @@ export function botAct(m, i) {
   else {
     hit = basicHit(p, t.soft, up);
     if (!t.soft && p >= 12) {                                 // the count: how many unseen cards would bust a hit
-      const pool = unseen(m), bust = pool.filter(c => Math.min(10, c.r) > 21 - p).length / Math.max(1, pool.length);   // every card not yet face up (the deck and the hole card)
+      const pool = unseen(m, i), bust = pool.filter(c => Math.min(10, c.r) > 21 - p).length / Math.max(1, pool.length);   // every card not yet face up (the deck and the hole card)
       if (hit && bust > .62) hit = false; else if (!hit && p <= 16 && bust < .3) hit = true;
     }
   }
@@ -218,6 +218,7 @@ export function applyBets(m, p) {
 // { seq, pid, a, draw, card, extra }, and applyEntry is the only thing that changes the round, so all browsers agree.
 export const deckFor = (seed, r, k = 0) => makeShoe(1, rng(seed + '|' + r + '|deck|' + k));
 export const toCard = n => (n == null ? null : { r: n % 13 + 1, s: Math.floor(n / 13) });
+export const HIDDEN = () => ({ r: 0, s: 0, hidden: true });   // a card someone drew that you may not see until the round is over
 const same = (a, b) => a && b && a.r === b.r && a.s === b.s;
 function refill(m) { if (m.deck && !m.deck.length) { m.deckN = (m.deckN || 0) + 1; m.deck = deckFor(m.seed, m.round, m.deckN); } }
 // LOCAL deck: the deal, from the seed (every browser makes the same one)
@@ -243,7 +244,7 @@ export function setDeal(m, d) {
   m.seats.forEach((s, i) => {
     if (!s.alive || !d.hands[s.pid]) return;
     m.hands[i] = { cards: d.hands[s.pid].slice(), done: false, armed: null, peeked: false, shielded: false, forfeit: false, slots: s.slots.slice(), bet: betFor(s.coin, (m.bets || {})[s.pid] || 0), acts: '' };
-    if (m.dealerBJ || isBlackjack(m.hands[i].cards)) m.hands[i].done = true;
+    if (m.dealerBJ || isBlackjack(m.hands[i].cards) || (d.bjs || []).includes(s.pid)) m.hands[i].done = true;
   });
   m.alog = [];
 }
@@ -269,7 +270,8 @@ export function applyEntry(m, e) {
   h.acts += e.a;
   if (want === null || want !== e.draw) { h.forfeit = true; h.done = true; return { i, a: e.a, forfeit: true }; }   // played what it does not hold: the hand is lost
   const ev = { i, a: e.a, card: e.card };
-  if (e.a === 'H') { h.armed = null; h.cards.push(e.card); take(e.card); if (handTotal(h.cards).total >= 21) h.done = true; }
+  const fin = () => { if ((e.card && !h.cards.some(c => c.hidden) && handTotal(h.cards).total >= 21) || (e.extra && e.extra.done)) h.done = true; };
+  if (e.a === 'H') { h.armed = null; h.cards.push(e.card || HIDDEN()); take(e.card); m.left = Math.max(0, m.left - (e.card ? 0 : 1)); fin(); }
   else if (e.a === 'S') h.done = true;
   else {
     const k = +e.a, tp = h.slots[k]; h.slots[k] = null; ev.tp = tp;
@@ -278,15 +280,16 @@ export function applyEntry(m, e) {
       if (e.extra && e.extra.bust) { m.hole = e.extra.hole; m.dealer[1] = e.extra.hole; m.dealerBust = true; ev.bust = true; Object.values(m.hands).forEach(x => { x.done = true; }); }
     } else if (tp === 'peek') h.peeked = true;
     else if (tp === 'shield') h.shielded = true;
-    else if (tp === 'swap') { m.burnt.push(h.cards.pop()); h.cards.push(e.card); take(e.card); if (handTotal(h.cards).total >= 21) h.done = true; }
+    else if (tp === 'swap') { m.burnt.push(h.cards.pop()); h.cards.push(e.card || HIDDEN()); take(e.card); m.left = Math.max(0, m.left - (e.card ? 0 : 1)); fin(); }
     else h.armed = tp;
   }
   return ev;
 }
 export const allDone = m => !!m.hands && Object.values(m.hands).every(h => h.done);
 // every card still unseen by the table (for counting): 52 less every face-up card this round
-export function unseen(m) {
-  const seen = []; Object.values(m.hands || {}).forEach(h => seen.push(...h.cards)); seen.push(...(m.burnt || []), ...m.dealer.filter(Boolean));
+export function unseen(m, me = -1) {
+  const seen = []; Object.entries(m.hands || {}).forEach(([k, h]) => { if (+k === me) seen.push(...h.cards); else if (h.cards[0]) seen.push(h.cards[0]); });
+  seen.push(m.dealer[0], ...m.dealer.slice(2).filter(Boolean));
   const out = []; for (let s = 0; s < 4; s++) for (let r = 1; r <= 13; r++) { const k = seen.findIndex(c => c && c.r === r && c.s === s); if (k >= 0) seen.splice(k, 1); else out.push({ r, s }); }
   return out;
 }
@@ -529,12 +532,15 @@ export function createRoyale({ pid, getName, on }) {
   const missing = e => e && (e.code === 'PGRST202' || e.code === '42883' || /could not find the function|does not exist/i.test(e.message || ''));
   async function onBetsClosed(p) {
     const m = R.m; if (!m || !p || p.r !== m.round || m.phase !== 'bet') return;
-    applyBets(m, p); m.phase = 'dealing'; m.pending = null; m.buf = {}; m.cnt = {}; m.seqNext = 0; m.shadow = null; m.gapAt = 0; m.closing = false; m.busy = false; m.peekHole = null; m.botHole = {};
+    applyBets(m, p); m.revealed = false; m.revealing = false; m.phase = 'dealing'; m.pending = null; m.buf = {}; m.cnt = {}; m.seqNext = 0; m.shadow = null; m.gapAt = 0; m.closing = false; m.busy = false; m.peekHole = null; m.botHole = {};
     let d = null;
     if (serverDeck(m)) {
       const seats = m.seats.filter(s => s.alive).map(s => s.pid);
       for (let k = 0; k < 4 && !d; k++) {
-        try { const x = await rpc('rk_deal', { p_match: m.id, p_round: p.r, p_seats: seats }); d = { hands: Object.fromEntries(Object.entries(x.hands).map(([q, cs]) => [q, cs.map(toCard)])), up: toCard(x.up), hole: toCard(x.hole), bj: x.bj, left: x.left }; }
+        try {
+          let x; try { x = await rpc('rk_deal2', { p_match: m.id, p_round: p.r, p_seats: seats, p_pid: pid }); } catch (e) { if (!missing(e)) throw e; x = await rpc('rk_deal', { p_match: m.id, p_round: p.r, p_seats: seats }); }   // (rk_deal2 = only your own second card)
+          d = { hands: Object.fromEntries(Object.entries(x.hands).map(([q, cs]) => [q, cs.length > 1 ? cs.map(toCard) : [toCard(cs[0]), HIDDEN()]])), bjs: x.bjs || [], up: toCard(x.up), hole: toCard(x.hole), bj: x.bj, left: x.left };
+        }
         catch (e) { if (missing(e)) { m.local = true; emit('toast', 'SERVER DECK NOT INSTALLED: LOCAL DECK'); break; } await new Promise(res => setTimeout(res, 600)); }
       }
       if (!d && !m.local) { m.local = true; }       // (the server would not answer: play on with the local deck)
@@ -592,6 +598,7 @@ export function createRoyale({ pid, getName, on }) {
     if (r !== m.round) return;
     if (m.phase === 'dealing') { (m.early = m.early || {})[r] = (m.early[r] || []).concat([e]); return; }   // came before our own deal finished
     if (m.phase !== 'play' || e.seq < m.alog.length) return;
+    if (serverDeck(m) && e.card == null && /^p/.test(e.draw || '') && (e.pid === pid || (isHost() && /^bot:/.test(e.pid)))) return;   // our own draw: the server's answer brings it with the card
     const card = e.card == null ? null : typeof e.card === 'number' ? toCard(e.card) : e.card;
     const extra = e.extra && e.extra.hole != null && typeof e.extra.hole === 'number' ? { ...e.extra, hole: toCard(e.extra.hole) } : e.extra || null;
     m.buf[e.seq] = { seq: e.seq, pid: e.pid, a: e.a, draw: e.draw, card, extra };
@@ -639,6 +646,17 @@ export function createRoyale({ pid, getName, on }) {
   function tryFinish() {                            // the close has come and the whole log is in: settle, show, next round
     const m = R.m; if (!m || m.phase !== 'play' || m.applied[m.round]) return;
     const c = m.closed[m.round]; if (!c || m.alog.length < c.n) { if (c && serverDeck(m)) fetchLog(); else if (c && Date.now() - (m.needAt || 0) > 1500) { m.needAt = Date.now(); send('need', { r: m.round, k: 'lg' }); } return; }
+    if (serverDeck(m) && !m.revealed) {             // the hidden cards come out only now
+      if (m.revealing) return; m.revealing = true;
+      rpc('rk_reveal', { p_match: m.id, p_round: m.round }).then(x => {
+        if (R.m !== m) return;
+        const drawn = x && x.drawn ? x.drawn : x;
+        if (x && x.hands) m.dealRes = { ...m.dealRes, hands: Object.fromEntries(Object.entries(x.hands).map(([q, cs]) => [q, cs.map(toCard)])) };   // everyone's starting two, now the round is over
+        const log = m.alog.map(e => ({ ...e, card: e.card || (drawn && drawn[e.seq] != null ? toCard(drawn[e.seq]) : null) }));
+        replayRound(m, log); m.revealed = true; m.revealing = false; tryFinish();
+      }, e => { m.revealing = false; if (missing(e)) { m.revealed = true; tryFinish(); } });   // (an older server put every card in the log already)
+      return;
+    }
     const r = m.round; settleRound(m, c.quit || []); m.revealAt = Date.now();
     if (m.outNow.includes(m.me)) rateMe(m.seats[m.me].place);
     emit('reveal', { r, out: m.outNow }); emit('change');

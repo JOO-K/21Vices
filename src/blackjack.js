@@ -1589,14 +1589,14 @@ function seatBadge(s, i, cx, cy, t) {
   if (!s.alive && s.place) mini('OUT ' + ORD(s.place), cx, y, '#c8322c');
   else if (rev && s.last) mini(resultWord(s.last), cx, y, s.last.net > 0 ? '#84c07a' : s.last.net < 0 ? '#e86a5a' : '#b89a6a');
   else if (s.away) mini('AWAY', cx, y, '#8a7a5a');
-  else if (m.phase === 'play' && m.hands && m.hands[i]) { const hh = m.hands[i], tt = handTotal(hh.cards).total; mini(!hh.done ? 'THINKING' : tt > 21 ? 'BUST' : isBlackjack(hh.cards) ? 'BLACKJACK' : 'STANDS ' + tt, cx, y, !hh.done ? '#b89a6a' : tt > 21 ? '#e86a5a' : '#84c07a'); }
+  else if (m.phase === 'play' && m.hands && m.hands[i]) { const hh = m.hands[i]; mini(hh.done ? 'DONE' : 'THINKING', cx, y, hh.done ? '#84c07a' : '#b89a6a'); }   // 12-21 (Eric): no totals while the round is played
   else if (m.phase === 'bet') mini(rz.moved(s) ? 'BET IN' : 'BETTING', cx, y, rz.moved(s) ? '#84c07a' : '#b89a6a');
   // the coin, small, over the name
   coinLine(s.shown, cx, y + 7, dim);
   mini(s.name, cx, y + 14, dim ? '#a8906a' : '#f0e2bd');
   // the cards, centred under: none while bets are being placed, the first one face up once dealt, the whole hand when settled
   if (rev && s.last && (s.alive || s.outRound === m.round)) tinyMid(s.last.pc, cx, y + 21);
-  else if (s.alive && m.phase === 'play' && m.hands && m.hands[i]) tinyMid(m.hands[i].cards, cx, y + 21);   // one deck: every hand lies face up as it grows
+  else if (s.alive && m.phase === 'play' && m.hands && m.hands[i]) { tinyCard(m.hands[i].cards[0], cx - 12, y + 21); tinyBack(cx + 1, y + 21); }   // 12-21 (Eric): only their first card while the round is played; it stays at two
 }
 // what a seat's hand came to, for the line above its coin: WIN +12, LOSE -8, BUST -8, BLACKJACK +15, PUSH
 function resultWord(l) { const d = l.net, n = (d > 0 ? ' +' : d < 0 ? ' -' : '') + (d ? short(Math.abs(d)) : ''); return (l.outcome === 'blackjack' ? 'BLACKJACK' : l.outcome === 'bust' ? 'BUST' : l.outcome === 'push' ? 'PUSH' : d > 0 ? 'WIN' : 'LOSE') + n; }
@@ -1608,7 +1608,7 @@ function drawRoyale(t) {
   // the shoe, small, at the head of the table; the dealer's name and cards in the middle of the felt
   for (let i = 2; i >= 0; i--) { R(194 + i, 61 - i, 13, 18, '#000'); if (backSpr) g.drawImage(backSpr, 0, 0, CW, CH, 195 + i, 62 - i, 11, 16); }   // the shoe stays in the upper right
   const dt = dealer.length && live ? (hole ? '?' : String(handTotal(dealer).total)) : '';
-  if (m && m.deck && (m.phase === 'play' || m.phase === 'reveal')) mini('DECK ' + m.deck.length, 201, 81, '#d9c9a0');   // what is left of this round's one deck
+  if (m && m.hands && m.phase === 'reveal') mini('DECK ' + m.left, 201, 81, '#d9c9a0');   // what is left of the round's deck (shown once it is over: during it, the count would give hits away)
   if (!m || m.phase === 'go' || rz.phase === 'seating') { drawWaiting(t); return; }
   textC('DEALER' + (dt ? ' ' + dt : ''), TX, 77, '#ffd75a');
   if (live) handMid(dealer, 87, t, hole);
