@@ -18,6 +18,7 @@ const MODES = [
   { id: 'practice', name: 'Practice', file: './blackjack.js', fmt: coins, opts: { practice: true } },
   { id: 'infinite', name: 'Infinite', file: './blackjack.js', fmt: coins, opts: { infinite: true } },   // no end: a saved stash you cash out to and deposit from
   { id: 'royale', name: 'Royale', file: './blackjack.js', fmt: coins, opts: { royale: true } },        // 12-21: six at a table over the net, last one standing (royale.js); the side panel is the queue
+  { id: 'campaign', name: 'Campaign', file: './blackjack.js', fmt: coins, opts: { campaign: true } },  // 12-22: one player, three acts of foes heads-up (campaign.js); the side panel is the act's road
 ];
 
 const $ = id => document.getElementById(id);
@@ -59,12 +60,12 @@ async function open(m, byHand) {                    // byHand = someone pressed 
     const mod = await import(m.file);
     if (mode !== m) return;
     host.innerHTML = ''; game = mod;
-    const aux = $('aux'); aux.hidden = !(m.opts.infinite || m.opts.royale);
-    mod.start(host, { ...m.opts, aux, sound: byHand ? (m.id === 'vices' ? 'daily' : 'practice') : null, crt: crtOn, onCrt: setCrt, onStat: paintModes, onSay: (ev, x) => dealer && dealer.on(ev, x), onShare: share, onPractice: () => open(MODES[1], true), fresh: /[?&]fresh/.test(location.search), debug: /[?&]debug/.test(location.search) });
+    const aux = $('aux'); aux.hidden = !(m.opts.infinite || m.opts.royale || m.opts.campaign);
+    mod.start(host, { ...m.opts, aux, sound: byHand ? (m.id === 'vices' ? 'daily' : 'practice') : null, crt: crtOn, onCrt: setCrt, onStat: paintModes, onSay: (ev, x) => dealer && dealer.on(ev, x), onFoe: (c, old) => dealer && dealer.face && dealer.face(c, old), onShare: share, onPractice: () => open(MODES[1], true), fresh: /[?&]fresh/.test(location.search), debug: /[?&]debug/.test(location.search) });
     const src = host.querySelector('canvas'); if (!src) return;
     src.classList.add('arc-src'); crt = makeCrt(src);
     if (crt) host.appendChild(crt.cv);
-    const side = m.opts.infinite || m.opts.royale ? aux.querySelector('canvas') : null;     // Infinite's side panel is its own small picture, shown through its own tube
+    const side = m.opts.infinite || m.opts.royale || m.opts.campaign ? aux.querySelector('canvas') : null;     // Infinite's side panel is its own small picture, shown through its own tube
     if (side) { side.classList.add('arc-src'); crt2 = makeCrt(side, [side.width, side.height]); if (crt2) aux.appendChild(crt2.cv); aux.classList.toggle('raw', !crt2); }
     placeAux();
     setCrt(crtOn);                                      // no WebGL = the plain picture, whatever the button says
@@ -77,6 +78,7 @@ async function open(m, byHand) {                    // byHand = someone pressed 
   paintModes();
 }
 function close() {
+  if (dealer && dealer.face) dealer.face(null);   // a campaign foe gives the seat back to the dealer
   cancelAnimationFrame(raf);
   try { if (game) game.stop(); } catch (e) { /* ignore */ }
   game = null; if (crt) { crt.kill(); crt = null; } if (crt2) { crt2.kill(); crt2 = null; } $('aux').hidden = true;

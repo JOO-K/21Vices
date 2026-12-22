@@ -35,6 +35,13 @@ const LINES = {
   end: [['Twenty-one hands. Count your silver.', 'sour', 0], ['You walk away with coin. Unusual.', 'sour', 0]],
   done: [['Your daily is played. Come back tomorrow.', 'smug', 0], ['Done for today. Practice, if you must.', 'sly', 0]],
   broke: [['Out of silver? Pity.', 'smug', 0], ['Empty purse. Off you go.', 'smug', 0]],
+  // CAMPAIGN (12-22): he still deals; {foe} is the one sitting with you ("The rat")
+  cIntro: [['{foe} sits down. Three hands.', 'sly', 0], ['{foe} is next. Mind the purse.', 'sly', 0]],
+  cTurn: [["{foe}'s turn.", 'sly', 0], ['{foe} plays now.', 'sly', 0]],
+  trick: [['Ha! {foe} has a trick.', 'smug', 3], ['{foe} plays dirty.', 'smug', 3]],
+  cWon: [['{foe} is beaten. Onward.', 'sly', 0]],
+  cOver: [['{foe} wins the fight. Your run is over.', 'smug', 0]],
+  cActDone: [['{foe} falls. The act is yours.', 'sour', 0]],
 };
 const FLAME = { x: 133, y: 71 };                       // where the candle burns: the light everything is shaded and lit from
 
@@ -133,6 +140,7 @@ function portrait(mood) {
 }
 
 export function startDealer(cv, bubble) {
+  let over = null;                                    // a campaign foe's picture in his place (face() below)
   cv.width = W; cv.height = H; cv.style.width = W * S + 'px'; cv.style.height = H * S + 'px';
   const out = cv.getContext('2d'), img = out.createImageData(W, H), still = matchMedia('(prefers-reduced-motion: reduce)').matches;
   if (bubble) { bubble.style.left = 'auto'; bubble.style.right = 26 + (W - 66) * S + 'px'; bubble.style.bottom = (H - 1) * S + 'px'; }   // 12-23 he stands on the RIGHT of the page now: the bubble is above him, reaching left
@@ -145,11 +153,12 @@ export function startDealer(cv, bubble) {
     if (ev === 'bet') key = x.first ? 'first' : x.again ? 'again' : 'bet';
     else if (ev === 'forced') key = x.bust ? 'forcedBust' : 'forced';
     else if (ev === 'result') key = x.outcome === 'blackjack' ? 'blackjack' : x.outcome === 'win' ? (x.dealerBust ? 'houseBust' : 'win') : x.outcome;
+    if (ev === 'foeTurn') key = 'cTurn';             // the campaign: the foe plays its hand before he turns his card
     const l = LINES[key]; if (!l) return;
-    const [text, m, secs] = pick(l); show(text, m, secs);
+    const [text, m, secs] = pick(l); show(text.replace('{foe}', x.foe || 'They'), m, secs);
   }
   function draw(ms) {
-    const s = ms / 1000, d = img.data, base = bases[mood], f = still ? 1 : 1 + .07 * Math.sin(s * 5.7) + .045 * Math.sin(s * 13.1 + 1.2);
+    const s = ms / 1000, d = img.data, base = over || bases[mood], f = still ? 1 : 1 + .07 * Math.sin(s * 5.7) + .045 * Math.sin(s * 13.1 + 1.2);
     for (let y = 0, i = 0; y < H; y++) for (let x = 0; x < W; x++, i += 4) {
       if (!base[i + 3]) { d[i + 3] = 0; continue; }
       const dx = x - FLAME.x, dy = (y - FLAME.y) * 1.1, L = f / (1 + (dx * dx + dy * dy) / 4200);        // plain candle light, no dither
@@ -162,5 +171,15 @@ export function startDealer(cv, bubble) {
   let last = 0, raf = 0;
   const loop = ms => { raf = requestAnimationFrame(loop); if (ms - last < 100) return; last = ms; draw(ms); };
   draw(performance.now()); if (!still) raf = requestAnimationFrame(loop);
-  return { on, stop: () => cancelAnimationFrame(raf) };
+  // CAMPAIGN (12-22, Eric): while you play a foe, the foe sits here instead of him: its 24 x 24 face at four times,
+  // behind the same table and candle, lit by the same flame. face(null) brings the dealer back
+  function face(c, old) {                            // c = the foe's 48 x 48 portrait (a canvas), shown at twice; old = { rows, pal } of the little drawing, until the portrait loads
+    if (!c && !old) { over = null; draw(performance.now()); return; }
+    const b = new Uint8ClampedArray(bases.sly), K = c ? 2 : 4, X0 = c ? 27 : 22, Y0 = 8, put = (x, y, r, gg, bb) => { for (let j = 0; j < K; j++) for (let i = 0; i < K; i++) { const px = X0 + x * K + i, py = Y0 + y * K + j; if (py >= 104) continue; const q = (py * W + px) * 4; b[q] = r; b[q + 1] = gg; b[q + 2] = bb; b[q + 3] = 255; } };
+    for (let y = 0; y < 104; y++) for (let x = 0; x < 126; x++) b[(y * W + x) * 4 + 3] = 0;   // clear him away above the cloth (the candle stays)
+    if (c) { const d = c.getContext('2d').getImageData(0, 0, 48, 48).data; for (let y = 0; y < 48; y++) for (let x = 0; x < 48; x++) { const q = (y * 48 + x) * 4; put(x, y, d[q], d[q + 1], d[q + 2]); } }
+    else old.rows.forEach((row, y) => { for (let x = 0; x < row.length; x++) { const col = old.pal[row[x]]; if (!col) continue; const n = parseInt(col.slice(1), 16); put(x, y, n >> 16, (n >> 8) & 255, n & 255); } });
+    over = b; draw(performance.now());
+  }
+  return { on, face, stop: () => cancelAnimationFrame(raf) };
 }
