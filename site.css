@@ -65,7 +65,10 @@ button { font: inherit; color: inherit; }
 /* the ways to play: RIBBONS that come out from the left edge of the page, so they read as things to press (12-22).
    Each is a strip of dirty parchment with a swallow-tail end; the one you are playing is pulled further out and lit */
 /* your name, above the ribbons: reads as a line of the page until you click it */
-.s-who { display: block; margin: 12px 0 2px; }
+.s-who { display: block; margin: 12px 0 2px; position: relative; }
+/* 12-22 (Eric): over the name box, out of the flow so nothing moves; it swells and goes red when Royale is tried without a name */
+.s-req { position: absolute; left: 6px; bottom: 100%; margin-bottom: 2px; font: 600 12px/1 'DM Sans', sans-serif; color: #b9a67c; letter-spacing: .02em; transform-origin: left bottom; transition: transform .25s, color .25s; pointer-events: none; white-space: nowrap; }
+.s-req.flash { transform: scale(1.6); color: #e0463a; }
 /* 12-23: no label. An empty box says "Username" in its own place; a name is just the name. Blackletter, the regular weight */
 .s-who input { width: 190px; padding: 2px 6px 4px; background: rgba(10, 6, 3, .55); border: 0; border-bottom: 1px dashed #8a6a3a; border-radius: 0; color: #fff3c4; font: 400 26px/1.1 'Grenze Gotisch', serif; letter-spacing: .02em; outline: none; }
 .s-who input::placeholder { color: #8f7d58; opacity: 1; }
@@ -160,3 +163,7 @@ body.live .s-play { display: block; }
   .s-week { display: none; }
 }
 @media (prefers-reduced-motion: reduce) { .toast { transition: none; } }
+/* 12-22 (Eric): the house's name and the date are gone from the upper left, but their room is kept so nothing below moves up */
+.s-name, .s-date { visibility: hidden; }   /* ("Fresh cards in" too: the reset time is on the Daily ribbon now) */
+.s-mode .s-reset { font: 600 14px/1 'DM Sans', sans-serif; font-style: normal; letter-spacing: 0; color: #6a4e2c; margin-left: -6px; font-variant-numeric: tabular-nums; }   /* half the size of DAILY, right after it */
+.s-mode.on .s-reset { color: #8a6a3a; }

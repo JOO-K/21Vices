@@ -61,7 +61,7 @@ async function open(m, byHand) {                    // byHand = someone pressed 
     if (mode !== m) return;
     host.innerHTML = ''; game = mod;
     const aux = $('aux'); aux.hidden = !(m.opts.infinite || m.opts.royale || m.opts.campaign);
-    mod.start(host, { ...m.opts, aux, sound: byHand ? (m.id === 'vices' ? 'daily' : 'practice') : null, crt: crtOn, onCrt: setCrt, onStat: paintModes, onSay: (ev, x) => dealer && dealer.on(ev, x), onFoe: (c, old) => dealer && dealer.face && dealer.face(c, old), onShare: share, onPractice: () => open(MODES[1], true), fresh: /[?&]fresh/.test(location.search), debug: /[?&]debug/.test(location.search) });
+    mod.start(host, { ...m.opts, aux, sound: byHand ? (m.id === 'vices' ? 'daily' : 'practice') : null, crt: crtOn, onCrt: setCrt, onStat: paintModes, onSay: (ev, x) => dealer && dealer.on(ev, x), onFoe: (c, old) => dealer && dealer.face && dealer.face(c, old), onNeedName: needName, onShare: share, onPractice: () => open(MODES[1], true), fresh: /[?&]fresh/.test(location.search), debug: /[?&]debug/.test(location.search) });
     const src = host.querySelector('canvas'); if (!src) return;
     src.classList.add('arc-src'); crt = makeCrt(src);
     if (crt) host.appendChild(crt.cv);
@@ -97,13 +97,19 @@ function close() {
   who.addEventListener('input', () => { const c = clean(who.value), at = who.selectionStart; who.value = show(c); try { who.setSelectionRange(at, at); } catch (e) { /* not focused */ }
     try { if (c) localStorage.setItem(KEY, c); else localStorage.removeItem(KEY); } catch (e) { /* private mode */ } });
   who.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === 'Escape') who.blur(); }); }
+// 12-22 (Eric): the daily reset beside DAILY on its ribbon: "20 hr 42 min", no seconds
+function fillReset() { const r = $('sReset'); if (!r) return; const m = Math.floor(Daily.msToMidnight() / 60000); r.textContent = Math.floor(m / 60) + ' hr ' + (m % 60) + ' min'; }
+// Royale without a username: the "Required for Royale" note swells and goes red for a second (and the box takes the keys)
+let reqT = 0;
+function needName() { const r = $('sReq'); if (!r) return; r.classList.add('flash'); clearTimeout(reqT); reqT = setTimeout(() => r.classList.remove('flash'), 1000); try { $('sWho').focus(); } catch (e) { /* ignore */ } }
 function paintModes() {
   $('sModes').innerHTML = MODES.map(m => {
     let best = m.id === 'vices' ? Daily.get(m.id).best : 0;                   // today's best rides on the Daily ribbon once you have played
     if (m.id === 'infinite') try { best = (JSON.parse(localStorage.getItem('tl:infinite') || 'null') || {}).stash || 0; } catch (e) { best = 0; }   // and your stash on the Infinite one
     if (m.id === 'royale') { let r = 1000; try { r = (JSON.parse(localStorage.getItem('tl:elo') || 'null') || {}).r || 1000; } catch (e) { /* ignore */ } return `<button class="s-mode${mode && mode.id === m.id ? ' on' : ''}" type="button" data-mode="${m.id}"><span>${m.name}</span><small class="crown" title="Your Royale rating">${Math.round(r)}</small></button>`; }   // your ranked rating, a crown before it
-    return `<button class="s-mode${mode && mode.id === m.id ? ' on' : ''}" type="button" data-mode="${m.id}"><span>${m.name}</span>${best ? '<small class="coin" title="Your daily best">' + m.fmt(best) + '</small>' : ''}</button>`;
+    return `<button class="s-mode${mode && mode.id === m.id ? ' on' : ''}" type="button" data-mode="${m.id}"><span>${m.name}</span>${m.id === 'vices' ? '<i class="s-reset" id="sReset" title="New daily cards in"></i>' : ''}${best ? '<small class="coin" title="Your daily best">' + m.fmt(best) + '</small>' : ''}</button>`;
   }).join('');
+  fillReset();
 }
 $('sModes').addEventListener('click', e => {
   const b = e.target.closest('[data-mode]'); if (!b) return;
@@ -113,6 +119,7 @@ $('sModes').addEventListener('click', e => {
 function clock() {
   const ms = Daily.msToMidnight(), s = Math.floor(ms / 1000), p = n => String(n).padStart(2, '0');
   $('sNext').textContent = p(Math.floor(s / 3600)) + ':' + p(Math.floor(s / 60) % 60) + ':' + p(s % 60);
+  fillReset();
   const day = new Date().toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
   if ($('sDate').textContent !== day) {
     const first = !$('sDate').textContent; $('sDate').textContent = day; paintModes();

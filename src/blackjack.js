@@ -2331,7 +2331,8 @@ function drawRoyaleVeil(t) {
 }
 // the queue panel (the stash panel's place, AX_W x AX_H)
 function qName() { const n = myTag(); return n === 'NO NAME' ? '' : n; }
-function qGo(kind) { if (!qName()) { toast('TYPE A USERNAME FIRST (TOP LEFT)', 2200); return; } rz.queue(kind); }
+function needName() { toast('TYPE A USERNAME FIRST (TOP LEFT)', 2200); if (opts.onNeedName) try { opts.onNeedName(); } catch (e) { /* the page's business */ } }
+function qGo(kind) { if (!qName()) { needName(); return; } rz.queue(kind); }
 function qButtons() {
   if (!rz) return [];
   const p = rz.phase, bs = [];
@@ -2340,7 +2341,7 @@ function qButtons() {
     const soon = !DEV, why = soon ? 'COMING SOON. PLAY BOTS FOR NOW' : null;
     bs.push({ x: 10, y: 44, w: 160, h: 26, label: 'QUEUE NORMAL', col: BTN_COL[2], off: soon, why, act: () => qGo('normal') });   // 12-21 (Eric): large buttons, no notes under them
     bs.push({ x: 10, y: 75, w: 160, h: 26, label: 'QUEUE RANKED', col: BTN_COL[1], off: soon, why, act: () => qGo('ranked') });
-    [['EASY', 'easy'], ['NORMAL', 'normal'], ['HARD', 'hard']].forEach(([label, lv], k) => bs.push({ x: 10 + k * 55, y: 117, w: 50, h: 26, label, col: BTN_COL[3], act: () => { if (!qName()) { toast('TYPE A USERNAME FIRST (TOP LEFT)', 2200); return; } rz.fillBots(lv); } }));   // Play Bots, at three strengths
+    [['EASY', 'easy'], ['NORMAL', 'normal'], ['HARD', 'hard']].forEach(([label, lv], k) => bs.push({ x: 10 + k * 55, y: 117, w: 50, h: 26, label, col: BTN_COL[3], act: () => { if (!qName()) { needName(); return; } rz.fillBots(lv); } }));   // Play Bots, at three strengths
   } else if (p === 'queue') {
     bs.push({ x: 10, y: 104, w: 160, h: 18, label: 'CANCEL', col: BTN_COL[0], act: () => rz.cancel() });
     if (rz.kind === 'normal') bs.push({ x: 10, y: 126, w: 160, h: 18, label: 'PLAY BOTS INSTEAD', col: BTN_COL[3], act: () => rz.fillBots() });
