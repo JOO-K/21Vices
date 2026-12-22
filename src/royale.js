@@ -42,7 +42,7 @@ export function applyPick(slots, offers, pick) {
 export const BET_MS = 10000, TURN_MS = 25000;   // 12-21: betting quicker (was 15 s)
 // FOR TESTING (12-21, Eric: "fill it with bots for now"): once the longest-waiting player in a queue has waited this long,
 // bots take the empty seats (normal AND ranked). 0 = off: the table waits for six real players
-export const BOT_FILL_MS = 4000, BOT_STEP_MS = 2500;   // 12-21 (Eric): the first bot after 4 s, then one more every 2.5 s, not all at once
+export const BOT_FILL_MS = 30000, BOT_STEP_MS = 2500;   // 12-21 (Eric): bots start filling a queue after 30 s (time for friends to join), then one more every 2.5 s
 const BET_CLOSE_MS = BET_MS + 1500, CLOSE_MS = TURN_MS + 8000, REVEAL_MS = 4200, GO_MS = 3000 + 3000 + 900,   /* bots walk in (FILL_MS), 3 2 1, START! */ SEAT_WAIT_MS = 12000, SETTLE_MS = 1300;
 // BOT USERNAMES (12-21, Eric: "should sound like usernames people would use, pretty broad"). Built from the seed's dice
 // out of a broad mix of the ways people name themselves online: word + word, a name + a number, a word + a year, a
