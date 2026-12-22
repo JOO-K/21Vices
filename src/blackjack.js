@@ -1490,6 +1490,7 @@ function onRoyale(ev, x) {
   if (!running || !rz) return;
   const m = rz.m;
   if (ev === 'toast') { toast(x, 2200); return; }
+  if (ev === 'rated') { stat(); toast('RATING ' + x.r + '  (' + (x.d >= 0 ? '+' : '') + x.d + ')', 3200); return; }   // the page's Royale ribbon and the panel follow at once
   if (ev === 'round' && m) {
     const me = m.seats[m.me];
     player = []; dealer = []; hole = true; outcome = null; bet = 0; rbet = 0; rWarned = false; armed = null; peeked = false; shielded = false; focusUp = -1; coins = [];
@@ -1551,8 +1552,14 @@ function rSync() {
   hole = m.phase === 'play' && !(h && h.peeked && (m.peekHole || m.hole)) && !m.dealerBJ && !m.dealerBust;
 }
 // every frame: the coin under each name counts toward its new sum, and the clock plays for you when your time is up
+let rCount = null, rBots = 0;                          // the countdown number last sounded; bots seen sitting down
 function royaleTick(t) {
-  const m = rz && rz.m; if (!m) return;
+  const m = rz && rz.m; if (!m) { rCount = null; rBots = 0; return; }
+  if (m.phase === 'go' && rz.phase === 'match') {   // 12-21 (Eric): a note for each of 3, 2, 1 and a brighter one for START
+    const since = Date.now() - m.goAt - FILL_MS, n = since < 0 ? null : since < 3000 ? 3 - Math.floor(since / 1000) : 0;
+    if (m.bots) { const seated = m.seats.filter(q => q.bot).filter((q, k) => Date.now() >= m.goAt + (k + 1) * (FILL_MS / 6)).length; if (seated > rBots) { rBots = seated; sfx.coin(); } }
+    if (n !== null && n !== rCount) { rCount = n; audioInit(); if (n > 0) { bell(523, 0, .5, .32); thud(110, 0, .2, .35); } else { bell(784, 0, .7, .34); bell(1047, .09, .8, .3); bell(1319, .18, .9, .26); } }
+  } else if (m.phase !== 'go') { rCount = null; rBots = 0; }
   for (const s of m.seats) { if (m.phase !== 'play' && s.shown !== s.coin) { const d = s.coin - s.shown; s.shown = Math.abs(d) < 1 ? s.coin : s.shown + d * .12; } }
   if (m.phase === 'bet' && Date.now() - m.phaseAt >= BET_MS) { if (state === 'draft' || state === 'replace') { if (state === 'replace') rPick = null; toBet(); } if (state === 'bet') { toast('TIME! 1/8 FOR YOU', 1600); placeBet(0); } }
   if (m.phase !== 'play') return;
@@ -1632,7 +1639,7 @@ function drawWaiting(t) {
   if (m) {
     let bot = 0;
     seats = m.seats.map((s, i) => ({ s, i })).sort((a, b) => ((a.i - m.me + SEATS) % SEATS) - ((b.i - m.me + SEATS) % SEATS))
-      .map(({ s }) => (s.bot ? (going && Date.now() >= m.goAt + (++bot) * (FILL_MS / 6) ? s : null) : s));
+      .map(({ s }) => (s.bot && m.bots ? (going && Date.now() >= m.goAt + (++bot) * (FILL_MS / 6) ? s : null) : s));   // Play Bots: the five walk in one by one (at a queue table they already sat down while it filled)
   } else if (p === 'queue') {
     const me = myPid(), w = (rz.waiting || []).filter(q => q.pid !== me);
     seats = [{ name: qName() || 'YOU', coin: 100 }, ...w.map(q => ({ name: q.name, coin: 100 }))].slice(0, SEATS);
@@ -1644,12 +1651,13 @@ function drawWaiting(t) {
   }
   if (going) {                                      // 3, 2, 1 once every seat is taken
     const since = Date.now() - m.goAt - FILL_MS;
-    if (since >= 0) { const n = 3 - Math.floor(since / 1000); if (n >= 1) bigDigit(String(n), TX, 106, 8 - Math.min(2, Math.floor((since % 1000) / 250)), t); }
+    if (since >= 0) { const n = 3 - Math.floor(since / 1000); if (n >= 1) bigDigit(String(n), TX, 106, 8 - Math.min(2, Math.floor((since % 1000) / 250)), t); else bigWord('START!', TX, 106, 4, t); }
     else textC('TAKING SEATS...', TX, 104, '#f0e2bd');
   } else textC('WAITING FOR PLAYERS', TX, 104, (t / 400 | 0) & 1 ? '#ffd75a' : '#f0e2bd');
 }
 // a big digit in the house style: each pixel of the 5x7 letter a square of ordered dither, gold over dark, with a black shadow
 const BAYER4 = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
+function bigWord(str, cx, cy, k, t) { const w = str.length * 6 * k - k; for (let i = 0; i < str.length; i++) bigDigit(str[i], Math.round(cx - w / 2 + i * 6 * k + 2.5 * k), cy, k, t); }
 function bigDigit(ch, cx, cy, k, t) {
   const gl = FONT[ch]; if (!gl) return;
   const x0 = Math.round(cx - 2.5 * k), y0 = Math.round(cy - 3.5 * k);
@@ -1746,7 +1754,7 @@ function drawRoyaleVeil(t) {
   else if (m && m.phase === 'go') { textC('THE TABLE IS FULL', TX, 96, '#ffd75a', 1, 2); textC(m.ranked ? 'RANKED GAME' : m.bots ? 'A TABLE OF BOTS' : 'NORMAL GAME', TX, 118, '#f0e2bd'); }
   else if (p === 'done' && m) {
     textC(m.seats[m.me].place === 1 ? 'YOU WON THE TABLE!!' : 'YOU PLACED ' + ORD(m.seats[m.me].place), TX, 62, '#ffd75a', 1, 2);
-    if (m.ranked && m.newElo) { const d = m.newElo[m.me] - m.seats[m.me].elo; textC('RATING ' + m.newElo[m.me] + '  (' + (d >= 0 ? '+' : '') + d + ')', TX, 79, d > 0 ? '#84c07a' : d < 0 ? '#e86a5a' : '#f0e2bd'); }
+    if (m.ranked && m.myElo != null) { const d = m.myElo - m.seats[m.me].elo; textC('RATING ' + m.myElo + '  (' + (d >= 0 ? '+' : '') + d + ')', TX, 79, d > 0 ? '#84c07a' : d < 0 ? '#e86a5a' : '#f0e2bd'); }
     else textC(m.bots ? 'BOTS: YOUR RATING STAYS ' + rz.rating.r : 'NORMAL GAME: RATING STAYS ' + rz.rating.r, TX, 79, '#b89a6a');
     m.seats.slice().sort((a, b) => a.place - b.place).forEach((s, k) => {
       const y = 90 + k * 11, mine = s === m.seats[m.me], c = mine ? '#ffd75a' : '#f0e2bd';
@@ -1791,7 +1799,7 @@ function drawQueue(t) {
     R(10, 30, 160, 1, '#8a6a3a');
     if (p === 'done' && m) {
       const me = m.seats[m.me]; text(me.place === 1 ? 'YOU WON!' : 'YOU PLACED ' + ORD(me.place), 10, 36, '#fff3c4');
-      if (m.ranked && m.newElo) { const d = m.newElo[m.me] - me.elo; right((d >= 0 ? '+' : '') + d, 36, d >= 0 ? '#84c07a' : '#e86a5a'); }
+      if (m.ranked && m.myElo != null) { const d = m.myElo - me.elo; right((d >= 0 ? '+' : '') + d, 36, d >= 0 ? '#84c07a' : '#e86a5a'); }
     } else if (p === 'queue') {
       text((rz.kind === 'ranked' ? 'RANKED' : 'NORMAL') + ' QUEUE', 10, 38, '#f0e2bd');
       g.drawImage(spr[16], 10, 52); text(rz.count + ' / ' + SEATS, 30, 53, '#ffd75a', 2, 2);

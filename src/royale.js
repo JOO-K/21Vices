@@ -20,13 +20,13 @@ import { makeShoe, betFor, handTotal, isBlackjack, isHigh, isLow, dealerHits, dr
 import { rng } from './daily.js';
 
 export const SEATS = 6, START_COIN = 100, CUT_EVERY = 3;
-export const FILL_MS = 1500;
+export const FILL_MS = 3000;
 // UPGRADES (12-21, Eric: "the nerfed one"): the meter, one bar less per bet than the other modes: 1/8 earns nothing,
 // 1/4 one bar, 1/2 two, Double or Nothing three. Eight bars = at the start of the next round you are offered three
 // (from the seed, so everyone can check them) and may take one; your pick goes round with your bet
 export const RBARS = [0, 1, 2, 3], METER_FULL = 8;
 export function offersFor(seed, r, seat) {
-  const d = rng(seed + '|' + r + '|' + seat + '|offer'), pool = UPGRADES.slice(), out = [], w = tp => (tp === 'dealer' ? .25 : 1);   // Dealer Draws is rare, as everywhere
+  const d = rng(seed + '|' + r + '|' + seat + '|offer'), pool = UPGRADES.filter(tp => tp !== 'dealer'), out = [], w = () => 1;   // 12-21 (Eric): no Dealer Draws in Royale (one dealer for six: too hard to balance)
   while (out.length < 3 && pool.length) { let x = d() * pool.reduce((a, tp) => a + w(tp), 0), k = 0; while (k < pool.length - 1 && (x -= w(pool[k])) >= 0) k++; out.push(pool.splice(k, 1)[0]); }
   return out;
 }
@@ -40,8 +40,8 @@ export function applyPick(slots, offers, pick) {
 export const BET_MS = 10000, TURN_MS = 25000;   // 12-21: betting quicker (was 15 s)
 // FOR TESTING (12-21, Eric: "fill it with bots for now"): once the longest-waiting player in a queue has waited this long,
 // bots take the empty seats (normal AND ranked). 0 = off: the table waits for six real players
-export const BOT_FILL_MS = 6000;
-const BET_CLOSE_MS = BET_MS + 1500, CLOSE_MS = TURN_MS + 8000, REVEAL_MS = 4200, GO_MS = 4800, SEAT_WAIT_MS = 12000, SETTLE_MS = 1300;
+export const BOT_FILL_MS = 4000, BOT_STEP_MS = 2500;   // 12-21 (Eric): the first bot after 4 s, then one more every 2.5 s, not all at once
+const BET_CLOSE_MS = BET_MS + 1500, CLOSE_MS = TURN_MS + 8000, REVEAL_MS = 4200, GO_MS = 3000 + 3000 + 900,   /* bots walk in (FILL_MS), 3 2 1, START! */ SEAT_WAIT_MS = 12000, SETTLE_MS = 1300;
 const BOT_NAMES = ['OSWIN', 'HILDA', 'BRAM', 'AGNES', 'WAT', 'MAUD', 'ODO', 'ELFRIDA', 'GODWIN', 'BEATRIX', 'RAUF', 'ISOLDE'];
 const ELO0 = 1000, K = 32, TABLE = 'tl_royale';
 
@@ -297,7 +297,7 @@ export function localDealerEntries(m) {
   return out;
 }
 // every hand is finished and the dealer has played: settle every seat, and make the cut
-export function settleRound(m) {
+export function settleRound(m, quit = []) {
   m.applied[m.round] = true; m.phase = 'reveal';
   const r = m.round, alive = m.seats.filter(s => s.alive);
   m.seats.forEach((s, i) => {
@@ -308,10 +308,11 @@ export function settleRound(m) {
     s.meter = Math.min(METER_FULL, s.meter + RBARS[b]); if (s.meter >= METER_FULL) s.draft = true;   // a full bar: an offer next round
   });
   // who is out: everyone broke, else on a cut round the lowest coin (ties: the lower coin before the round, then the later seat)
-  let out = alive.filter(s => s.coin <= 0);
+  const quits = s => (quit.includes(s.pid) ? 1 : 0);   // left the table: out, below anyone else out this round
+  let out = alive.filter(s => s.coin <= 0 || quits(s));
   if (!out.length && r % CUT_EVERY === 0 && alive.length > 1) out = [alive.slice().sort((a, b) => a.coin - b.coin || a.prevCoin - b.prevCoin || m.seats.indexOf(b) - m.seats.indexOf(a))[0]];
-  if (out.length >= alive.length) out = alive.slice().sort((a, b) => a.prevCoin - b.prevCoin).slice(0, alive.length - 1);   // all broke at once: the one who had most before the round wins
-  out.sort((a, b) => b.prevCoin - a.prevCoin || b.coin - a.coin);
+  if (out.length >= alive.length) out = alive.slice().sort((a, b) => quits(b) - quits(a) || a.prevCoin - b.prevCoin).slice(0, alive.length - 1);   // all broke at once: the one who had most before the round wins
+  out.sort((a, b) => quits(a) - quits(b) || b.prevCoin - a.prevCoin || b.coin - a.coin);
   let left = alive.length; out.forEach(s => { s.place = left--; s.alive = false; s.outRound = r; });
   m.outNow = out.map(s => m.seats.indexOf(s));
   const still = m.seats.filter(s => s.alive);
@@ -419,8 +420,9 @@ export function createRoyale({ pid, getName, on }) {
     if (R.phase !== 'queue') return;
     const list = lobbyList(); R.count = list.length; R.waiting = list.map(p => ({ pid: p.pid, name: p.name })); emit('change');
     clearTimeout(groupT); clearTimeout(fillT);
-    const group = pickGroup(list); R.fillAt = list.length && list.length < SEATS && BOT_FILL_MS ? list[0].at + BOT_FILL_MS : 0;
-    if (!group) { if (R.fillAt) fillT = setTimeout(onLobby, Math.max(200, R.fillAt - Date.now() + 50)); return; }
+    const nb = botsIn(list); if (nb) { R.waiting = R.waiting.concat(botsFor(list).slice(0, nb).map(b => ({ pid: b.pid, name: b.name }))); R.count = list.length + nb; emit('change'); }   // the bots that have sat down so far
+    const group = pickGroup(list);
+    if (!group) { if (BOT_FILL_MS && list.length) fillT = setTimeout(onLobby, Math.max(200, list[0].at + BOT_FILL_MS + nb * BOT_STEP_MS - Date.now() + 50)); return; }
     if (!group.some(p => p.pid === pid)) return;
     const key = group.map(p => p.pid).join(',');
     groupT = setTimeout(() => {                     // the six must look the same for a moment before we go
@@ -432,11 +434,12 @@ export function createRoyale({ pid, getName, on }) {
   }
   // the table to form from the queue: the six longest waiting; or, once the first has waited BOT_FILL_MS, everyone here
   // plus bots. The bots are named from the players' ids, so every browser in the group makes the same ones
+  const botsIn = list => (!list.length || !BOT_FILL_MS || list.length >= SEATS ? 0 : Math.min(SEATS - list.length, Math.max(0, Math.floor((Date.now() - list[0].at - BOT_FILL_MS) / BOT_STEP_MS) + 1)));
+  const botsFor = list => makeBots(list.map(p => p.pid).join(','), list.map(p => p.name), SEATS - list.length, list.reduce((a, p) => a + (p.elo || ELO0), 0) / list.length);   // at the room's level, so a ranked table is a fair one
   function pickGroup(list) {
     if (list.length >= SEATS) return list.slice(0, SEATS);
-    if (!list.length || !BOT_FILL_MS || Date.now() < list[0].at + BOT_FILL_MS) return null;
-    const avg = list.reduce((a, p) => a + (p.elo || ELO0), 0) / list.length;   // bots at the room's level, so a ranked table is a fair one
-    return [...list, ...makeBots(list.map(p => p.pid).join(','), list.map(p => p.name), SEATS - list.length, avg)];
+    if (list.length + botsIn(list) < SEATS) return null;
+    return [...list, ...botsFor(list)];
   }
   function cancel() {
     clearTimeout(groupT); clearTimeout(fillT); clearTimeout(seatT); R.fillAt = 0;
@@ -461,6 +464,7 @@ export function createRoyale({ pid, getName, on }) {
     chan.on('broadcast', { event: 'rq' }, ({ payload }) => onRq(payload));
     chan.on('broadcast', { event: 'lg' }, ({ payload }) => onEntry(payload));
     chan.on('broadcast', { event: 'sync' }, ({ payload }) => onSync(payload));
+    chan.on('broadcast', { event: 'quit' }, ({ payload }) => { if (payload && payload.pid) (m.quit = m.quit || new Set()).add(payload.pid); });
     chan.on('broadcast', { event: 'cl' }, ({ payload }) => onClose(payload));
     chan.on('broadcast', { event: 'bt' }, ({ payload }) => onBet(payload));
     chan.on('broadcast', { event: 'bc' }, ({ payload }) => onBetsClosed(payload));
@@ -624,18 +628,19 @@ export function createRoyale({ pid, getName, on }) {
     if (!serverDeck(m) && (m.seqNext || 0) !== m.alog.length) return;
     m.closing = true;
     if (serverDeck(m)) {
-      try { const x = await rpc('rk_dealer', { p_match: m.id, p_round: m.round }); if (R.m === m) send('cl', { r: m.round, n: x.n }); }
+      try { const x = await rpc('rk_dealer', { p_match: m.id, p_round: m.round }); if (R.m === m) send('cl', { r: m.round, n: x.n, quit: [...(m.quit || [])] }); }
       catch (e) { m.closing = false; }
     } else {
       for (const [q, a, draw, c] of localDealerEntries(m)) send('lg', { round: m.round, seq: m.seqNext++, pid: q, a, draw, card: c ? { r: c.r, s: c.s } : null, extra: null });
-      send('cl', { r: m.round, n: m.seqNext });
+      send('cl', { r: m.round, n: m.seqNext, quit: [...(m.quit || [])] });
     }
   }
   function onClose(p) { const m = R.m; if (!m || !p || p.r !== m.round || m.applied[p.r]) return; m.closed[p.r] = p; tryFinish(); }
   function tryFinish() {                            // the close has come and the whole log is in: settle, show, next round
     const m = R.m; if (!m || m.phase !== 'play' || m.applied[m.round]) return;
     const c = m.closed[m.round]; if (!c || m.alog.length < c.n) { if (c && serverDeck(m)) fetchLog(); else if (c && Date.now() - (m.needAt || 0) > 1500) { m.needAt = Date.now(); send('need', { r: m.round, k: 'lg' }); } return; }
-    const r = m.round; settleRound(m); m.revealAt = Date.now();
+    const r = m.round; settleRound(m, c.quit || []); m.revealAt = Date.now();
+    if (m.outNow.includes(m.me)) rateMe(m.seats[m.me].place);
     emit('reveal', { r, out: m.outNow }); emit('change');
     setTimeout(() => { if (R.m !== m || dead) return; if (m.winner >= 0) finishMatch(); else startRound(r + 1); }, REVEAL_MS);
   }
@@ -655,9 +660,17 @@ export function createRoyale({ pid, getName, on }) {
       return;
     }
   }
+  // RANKED: your rating is settled the moment your place is known (out, or the winner), or when you leave. Your points
+  // depend only on your own place and the room's ratings, so nobody has to wait for the end of the table
+  function rateMe(place) {
+    const m = R.m; if (!m || !m.ranked || m.rated || !place) return;
+    const me = m.seats[m.me], r = points(m.seats.map(s => s.elo), m.seats.map((s, i) => (i === m.me ? place : 1)))[m.me];
+    m.rated = true; m.myElo = r; m.myPlace = place; saveElo(m.id, pid, me.name, place, r); R.rating = { r, n: (R.rating.n || 0) + 1 };
+    emit('rated', { r, d: r - me.elo, place });
+  }
   function finishMatch() {
     const m = R.m; m.phase = 'done'; R.phase = 'done'; clearInterval(tick); myAt = 0;
-    if (m.ranked) { const nr = points(m.seats.map(s => s.elo), m.seats.map(s => s.place)); m.newElo = nr; const me = m.seats[m.me]; saveElo(m.id, pid, me.name, me.place, nr[m.me]); R.rating = { r: nr[m.me], n: R.rating.n + 1 }; }
+    rateMe(m.seats[m.me].place);
     emit('end', { place: m.seats[m.me].place }); emit('change');
     if (chan) setTimeout(() => { if (R.phase === 'done' && chan) { try { sb.removeChannel(chan); } catch (e) { /* ignore */ } chan = null; } }, 4000);
   }
@@ -677,6 +690,10 @@ export function createRoyale({ pid, getName, on }) {
   }
   function leave() {
     const m = R.m;
+    if (m && R.phase === 'match' && m.seats[m.me] && m.seats[m.me].alive && m.phase !== 'done') {
+      rateMe(m.seats.filter(s => s.alive).length);   // leaving = out now, in the worst place still open
+      if (chan) try { chan.send({ type: 'broadcast', event: 'quit', payload: { pid } }); } catch (e) { /* ignore */ }
+    }
     if (chan) { try { sb.removeChannel(chan); } catch (e) { /* ignore */ } chan = null; }
     if (feed) { try { sb.removeChannel(feed); } catch (e) { /* ignore */ } feed = null; }
     clearInterval(tick); R.m = null; R.phase = 'lobby'; myAt = 0;
