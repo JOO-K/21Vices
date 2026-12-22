@@ -167,3 +167,8 @@ body.live .s-play { display: block; }
 .s-name, .s-date { visibility: hidden; }   /* ("Fresh cards in" too: the reset time is on the Daily ribbon now) */
 .s-mode .s-reset { font: 600 14px/1 'DM Sans', sans-serif; font-style: normal; letter-spacing: 0; color: #6a4e2c; margin-left: -6px; font-variant-numeric: tabular-nums; }   /* half the size of DAILY, right after it */
 .s-mode.on .s-reset { color: #8a6a3a; }
+/* 12-22 (Eric): on big screens the upper-left notice (name box, the game ribbons) grows with the window, in steps */
+@media (min-width: 1700px) and (min-height: 850px) { .side { zoom: 1.15; } }
+@media (min-width: 2000px) and (min-height: 1000px) { .side { zoom: 1.3; } }
+@media (min-width: 2400px) and (min-height: 1200px) { .side { zoom: 1.55; } }
+@media (min-width: 3000px) and (min-height: 1500px) { .side { zoom: 1.9; } }
