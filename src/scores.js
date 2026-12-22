@@ -1,9 +1,9 @@
 // The daily high-score tables. A score is a game id, a day (YYYY-MM-DD), a name of 1-6 letters A-Z and a whole
 // number. They live in a Supabase table (see ../sql/scores.sql, table tl_scores) so everyone sees the same board;
 // until that table exists, or when offline, scores are kept on this device only and the board shows those.
-const SB = { url: 'https://msxbtpnpioqtypkfyzhm.supabase.co', key: 'sb_publishable_jPR6r7DVZTNMv_KPesf8uw_urETvpwt', table: 'tl_scores' };
+const SB = { url: 'https://vbxehrncxcaviuyroqqm.supabase.co', key: 'sb_publishable_hl8sQASsKCcOrsFM0DGv9A_X3ybtSfv', table: 'tl_scores' };
 const KEY = 'tl:scores';
-const SHARED = false;                            // turn on once sql/scores.sql has been run in Supabase; until then asking only logs a red 404 in the console
+const SHARED = true;                             // the 21Vices Supabase project has the tl_scores table (sql/scores.sql)
 let offUntil = SHARED ? 0 : Infinity;                                 // the shared board did not answer (no table yet, or offline): leave it alone for five minutes
 const local = () => { try { const o = JSON.parse(localStorage.getItem(KEY) || '{}'); return o && typeof o === 'object' ? o : {}; } catch (e) { return {}; } };
 const rest = (q, opt = {}) => fetch(`${SB.url}/rest/v1/${SB.table}${q}`, { ...opt, headers: { apikey: SB.key, Authorization: 'Bearer ' + SB.key, 'Content-Type': 'application/json', ...(opt.headers || {}) } });
