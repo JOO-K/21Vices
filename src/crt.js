@@ -40,16 +40,21 @@ const CRT_FRAG = `precision mediump float; uniform sampler2D t; uniform float ti
     col += vec3(.018, .02, .024);
     col += vec3(.9, .95, 1.) * .04 * smoothstep(.75, 0., length(c - vec2(-.5, .62)));  // the room in the glass
     gl_FragColor = vec4(col * inside, inside); }`;
+// SHARPER (12-21, Eric): the tube no longer reads the small picture straight. Each frame the 320 x 240 picture is first
+// blown up UP times with hard, unsmoothed pixels, and the tube smooths only that big copy, so a game pixel stays a solid
+// block and only a sliver at its edge is blended. The look (scanlines, smear, glow, curve) is exactly as before.
+const UP = 4;
 export function makeCrt(src, size = [320, 240]) {   // size = the source picture's width and height in its own pixels (scanlines follow it)
   const cv = document.createElement('canvas'); cv.className = 'arc-crt'; const gl = cv.getContext('webgl', { antialias: false, alpha: true, premultipliedAlpha: true }); if (!gl) return null;
   const sh = (type, s) => { const o = gl.createShader(type); gl.shaderSource(o, s); gl.compileShader(o); return o; }, pr = gl.createProgram();
   gl.attachShader(pr, sh(gl.VERTEX_SHADER, 'attribute vec2 p; varying vec2 v; void main(){ v = p * .5 + .5; gl_Position = vec4(p, 0., 1.); }')); gl.attachShader(pr, sh(gl.FRAGMENT_SHADER, CRT_FRAG)); gl.linkProgram(pr); gl.useProgram(pr);
   gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW); const loc = gl.getAttribLocation(pr, 'p'); gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+  const big = document.createElement('canvas'); big.width = size[0] * UP; big.height = size[1] * UP; const bx = big.getContext('2d'); bx.imageSmoothingEnabled = false;
   const tx = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, tx); gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
   for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
   const uT = gl.getUniformLocation(pr, 'time'), uC = gl.getUniformLocation(pr, 'curve'); let curve = 1;
   const U2 = n => gl.getUniformLocation(pr, n), setFrame = (off = [0, 0], scl = [1, 1]) => { const f = frame(off, scl); gl.uniform2f(U2('off'), off[0], off[1]); gl.uniform2f(U2('scl'), scl[0], scl[1]); gl.uniform2f(U2('cen'), f.cen[0], f.cen[1]); gl.uniform2f(U2('fit'), f.fit[0], f.fit[1]); };
   setFrame(); gl.uniform2f(gl.getUniformLocation(pr, 'res'), size[0], size[1]);
-  return { cv, setFrame, setCurve(on) { curve = on ? 1 : 0; }, draw(time) { const w = Math.round(cv.clientWidth * Math.min(devicePixelRatio || 1, 2)), h = Math.round(cv.clientHeight * Math.min(devicePixelRatio || 1, 2)); if (w && (cv.width !== w || cv.height !== h)) { cv.width = w; cv.height = h; } gl.viewport(0, 0, cv.width, cv.height); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, src); gl.uniform1f(uT, time); gl.uniform1f(uC, curve); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); },
+  return { cv, setFrame, setCurve(on) { curve = on ? 1 : 0; }, draw(time) { const w = Math.round(cv.clientWidth * Math.min(devicePixelRatio || 1, 2)), h = Math.round(cv.clientHeight * Math.min(devicePixelRatio || 1, 2)); if (w && (cv.width !== w || cv.height !== h)) { cv.width = w; cv.height = h; } gl.viewport(0, 0, cv.width, cv.height); bx.clearRect(0, 0, big.width, big.height); bx.drawImage(src, 0, 0, big.width, big.height); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, big); gl.uniform1f(uT, time); gl.uniform1f(uC, curve); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); },
     kill() { const x = gl.getExtension('WEBGL_lose_context'); if (x) x.loseContext(); cv.remove(); } };
 }

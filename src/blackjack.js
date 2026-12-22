@@ -16,6 +16,7 @@
 
 import { top, submit, clean } from './scores.js';
 import * as Daily from './daily.js';
+import { createRoyale, myPid, TURN_MS, BET_MS, CUT_EVERY, SEATS, FILL_MS } from './royale.js';
 
 export const title = 'BLACKJACK';
 
@@ -82,7 +83,7 @@ export function makeShoe(decks = 6, rnd = Math.random) {
 // slots are full you must give one up to take it, so there is a reason to spend them. In the daily game the offers come
 // from the date and the hand number, so everyone is offered the same three at the same moment; in practice they are random.
 export const UPGRADES = ['dealer', 'high', 'low', 'peek', 'swap', 'shield'];   // every kind there is
-export const START = ['high', 'low', 'shield'];       // what you sit down with: three commons (12-23: Dealer Draws is rare now, so it is no longer handed out)
+export const START = ['dealer', 'high', 'peek'];   // 12-21 (Eric): Daily and Practice sit down with Dealer Draws, 7 or Higher and Peek       // what you sit down with: three commons (12-23: Dealer Draws is rare now, so it is no longer handed out)
 export const MAX_TOKENS = 3;                          // how many you can hold
 export const MAX_EACH = 9;                            // the most you can hold of one kind
 export const EARN_EVERY = 0;                          // 12-22: upgrades are no longer earned in play (see dayRules)
@@ -203,6 +204,9 @@ let log = [], crowd = null, crowdReal = false, overAt = 0, scroll = 0, dragY = n
 let rules = { dealer: 1, high: 1, low: 1 };           // (dayRules: not used while upgrades are drafted)
 let slots = [null, null, null], peeked = false, shielded = false;   // the three you hold; this hand's Peek and Shield
 let offers = [], offerSel = 0, draftRow = 0, pickTp = null, slotSel = 0;   // the three on offer; where the keys are; the one being placed
+// ROYALE (12-21, see royale.js): six at one table, last one standing. rz = the table / queue controller; dshoe = this
+// round's dealer cards (in Royale the dealer has his own shoe, the same for every seat); racts = what you chose this hand
+let royale = false, rz = null, dshoe = null, racts = '', rbet = 0, rWarned = false, rPick = null;   // rPick = the upgrade you took this round ({ i, slot }), sent with your bet
 let practice = false, seedStr = '';                   // practice = random cards, nothing counts toward the day
 let meter = 0;                                        // how far toward the next upgrade offer (1 = an offer is due)
 // the smallest bet button allowed on the hand about to be played: 0 = any, 1 = 1/4 and up, 3 = Double or Nothing only
@@ -219,6 +223,7 @@ let crtOn = true;                                     // whether the page is sho
 let focusUp = -1;                                     // which upgrade the arrow keys are on; -1 = the buttons have the keys
 let marq = null, hiSpr = null, hiStr = '';            // the strip in a serif face: the ticker (three colours) and the high-score line
 let labelSpr = null, hoverUp = -1;                    // DEALER / YOU in blackletter; which vice the pointer is on
+let startSpr = null;                                  // START DAILY / CHALLENGE in the blackletter (buildTitle)
 let backSpr = null, titleSpr = null, helpOn = false;   // the card back, the blackletter title, the how-to-play notice
 let upRnd = Math.random, pending = false, popKind = null, popAt = 0, cardSpr = {};   // the day's upgrade sequence, the card owed, the one being announced
 let rnd = Math.random, day = '', runNo = 0, runLive = false;   // the day's dice, and whether this attempt has been spent
@@ -330,7 +335,8 @@ function buildBg() {
   dith(8, 8, 304, 36, [122, 26, 24], [58, 10, 12]);                 // the sign board: oxblood
   dith(8, 44, 304, 16, [16, 10, 6], [16, 10, 6]);                   // the strip: crier's ticker, then the high score
   dith(8, 61, 207, 122, [184, 138, 54], [104, 70, 22]);             // brass table rim
-  if (infinite) dith(10, 63, 203, 118, [96, 40, 96], [50, 18, 62]);   // the infinite table: plum cloth
+  if (royale) dith(10, 63, 203, 118, [118, 34, 30], [62, 12, 14]);     // the royale table: oxblood cloth
+  else if (infinite) dith(10, 63, 203, 118, [96, 40, 96], [50, 18, 62]);   // the infinite table: plum cloth
   else if (practice) dith(10, 63, 203, 118, [34, 78, 124], [16, 38, 78]);  // the practice table: blue cloth, so you can tell at a glance nothing here counts
   else dith(10, 63, 203, 118, [34, 96, 56], [14, 54, 42]);          // baize
   dith(217, 61, 95, 122, [98, 64, 32], [50, 30, 14]);               // the side post: leather
@@ -424,8 +430,11 @@ function buildTitle() {
     shoe: inked('Shoe', LABEL_FONT, 60, 15, 12, [217, 201, 160], false, 160),
     coin: inked('Coin', LABEL_FONT, 60, 15, 12, [255, 243, 196], false, THIN), bet: inked('Bet', LABEL_FONT, 60, 15, 12, [255, 243, 196], false, THIN) };   // the side post's two headings, in the same blackletter
   labelSpr = l.dealer && l.you ? l : null;
+  // the Daily's START DAILY CHALLENGE button, in the same thin blackletter, larger: [white line 1, line 2, dark shadow 1, 2]
+  const SF = "400 22px 'Grenze Gotisch'", st = [[255, 255, 255], [36, 8, 6]].flatMap(col => ['Start Daily', 'Challenge'].map(w => inked(w, SF, 168, 26, 19, col, true, 150)));
+  startSpr = st.every(Boolean) ? st : null;
   // which game this is, written small and tilted off the upper right of the name, a sprig of vine round it
-  const word = infinite ? 'Infinite' : practice ? 'Practice' : 'Daily', wd = inked(word, "400 15px 'Grenze Gotisch'", 70, 16, 12, [255, 243, 196], false, 170), sh = inked(word, "400 15px 'Grenze Gotisch'", 70, 16, 12, [36, 8, 6], false, 170);
+  const word = royale ? 'Royale' : infinite ? 'Infinite' : practice ? 'Practice' : 'Daily', wd = inked(word, "400 15px 'Grenze Gotisch'", 70, 16, 12, [255, 243, 196], false, 170), sh = inked(word, "400 15px 'Grenze Gotisch'", 70, 16, 12, [36, 8, 6], false, 170);
   tagSpr = null;
   if (wd && sh) {
     const w = wd.inkW + 16; tagSpr = mk(w, 26);
@@ -623,7 +632,7 @@ function rollOffer() { offer = false; }   // 12-21: the HIT bait is gone; a card
 function say(ev, x) { if (opts.onSay) try { opts.onSay(ev, x || {}); } catch (e) { /* the page's business */ } }   // for the dealer on the page: bet, deal, turn, hit, dealer, forced, result, broke
 function stat() { if (opts.onStat) try { opts.onStat({ live: runLive }); } catch (e) { /* the page's business */ } }
 // a fresh attempt: today's next shoe. It only counts as played once a bet goes down (placeBet)
-const storeKey = () => STORE + (HANDS ? '-' + HANDS : '') + (infinite ? '-infinite' : practice ? '-practice' : '');
+const storeKey = () => STORE + (HANDS ? '-' + HANDS : '') + (royale ? '-royale' : infinite ? '-infinite' : practice ? '-practice' : '');
 // 12-23: what Infinite keeps between visits: the two piles, your UPGRADES and the meter, when the next daily 100 is
 // due, and YOUR OWN SEED (128 random bits made once on this device; every sitting deals from seed + sitting number, so
 // your cards are yours alone. With no server there is no register of seeds to check against: two people drawing the
@@ -677,15 +686,30 @@ function pickOffers() {
   return out;
 }
 function toBet() { pickTp = null; offers = []; if (infinite) saveInf(); state = 'bet'; sel = Math.max(lastBet, minIdx()); draftRow = 0; say(minIdx() === 3 ? 'last' : RISE_AT && handNo() === RISE_AT ? 'stakes' : 'bet'); }
+// 12-21 (Eric): the Daily no longer starts on its own. It waits in 'ready' behind a dark veil with START DAILY CHALLENGE
+// on the felt; the press is what makes the attempt official (counted in daily.js, stats on the page), not the first bet
+function startDaily() {
+  if (state !== 'ready') return;
+  if (!runLive) { runLive = true; Daily.startRun(GAME, day); stat(); }
+  state = 'bet'; sel = 0; creditBlink = performance.now(); sfx.coin(); say('bet', { first: true });
+}
+function drawReady(t) {
+  R(0, 60, W, H - 60, 'rgba(6,3,1,0.72)');            // everything under the high-score strip goes dark
+  for (let y = 60; y < H; y += 2) for (let x = (y >> 1) & 1; x < W; x += 2) R(x, y, 1, 1, '#000');   // and a 50% checker over that: a hard-pixel shade, not a soft one
+  textC('THE SAME SHOE FOR EVERYONE', TX, 68, '#f0e2bd');   // 12-21 (Eric): the full-size letter, not the 3x5 one
+  textC('ONE TRY. HIGHEST COIN COUNTS.', TX, 79, '#d9c9a0');
+  textC('MAX ' + HANDS + ' HANDS.', TX, 90, '#d9c9a0');
+  textC('ENTER OR PRESS TO BEGIN', TX, 158, (t / 400 | 0) & 1 ? '#ffd75a' : '#8a7a5a');
+}
 function openDraft() { offers = pickOffers(); offerSel = 1; draftRow = 0; slotSel = 0; state = 'draft'; sel = 0; say('draft'); }
 function takeOffer(i) {
   if (state !== 'draft' || !offers[i]) return;
   const tp = offers[i], free = slots.indexOf(null);
   sfx.coin();
-  if (free >= 0) { slots[free] = tp; toast('TOOK ' + UP_NAME[tp] + '!', 1500); toBet(); }
+  if (free >= 0) { if (royale) rPick = { i, slot: free }; slots[free] = tp; toast('TOOK ' + UP_NAME[tp] + '!', 1500); toBet(); }
   else { pickTp = tp; slotSel = 0; draftRow = 0; state = 'replace'; sel = 0; }      // full hands: one has to go
 }
-function replaceSlot(i) { if (state !== 'replace' || !pickTp) return; toast(UP_NAME[pickTp] + ' FOR ' + UP_NAME[slots[i]], 1700); slots[i] = pickTp; sfx.coin(); toBet(); }
+function replaceSlot(i) { if (state !== 'replace' || !pickTp) return; if (royale) rPick = { i: offers.indexOf(pickTp), slot: i }; toast(UP_NAME[pickTp] + ' FOR ' + UP_NAME[slots[i]], 1700); slots[i] = pickTp; sfx.coin(); toBet(); }
 function skipDraft() { if (state === 'draft' || state === 'replace') { sfx.btn(); toBet(); } }
 function useToken(i) {
   const tp = slots[i];
@@ -693,12 +717,13 @@ function useToken(i) {
   if ((tp === 'high' || tp === 'low') && armed) { toast('ONE AT A TIME, KNAVE!', 1500); return; }
   if (tp === 'peek' && peeked) { toast('YOU HAVE SEEN IT ALREADY', 1500); return; }
   if (tp === 'shield' && shielded) { toast('ALREADY SHIELDED', 1500); return; }
+  if (royale) { sfx.coin(); rz.act(String(i)); return; }   // Royale: the table's log plays it (one shared deck)
   slots[i] = null;                                  // spent: the slot is empty until you take another
   if (infinite) saveInf();
   sfx.coin();
   if (tp === 'dealer') {
     if (!shoe.length) shoe = makeShoe(6, rnd);
-    const r = forceDealer(dealer, shoe);
+    const r = forceDealer(dealer, royale ? dshoe : shoe);
     r.card.t = performance.now();
     if (r.bust) { state = 'deal'; hole = false; offer = false; toast('DEALER BUSTS!! HA HA!!', 1500); after(700, finish); }
     else toast('DEALER FORCED TO DRAW!', 1600);
@@ -715,22 +740,26 @@ function useToken(i) {
 }
 function give(hand, card) {
   if (!shoe.length) shoe = makeShoe(6, rnd);
-  const c = card || shoe.pop();
+  const c = card || (royale && hand === dealer ? dshoe.pop() : shoe.pop());
   c.t = performance.now();
   hand.push(c);
   sfx.deal();
 }
-function placeBet(i) {
+function placeBet(i, dealt) {
+  if (royale && !dealt) {
+    if (state !== 'bet' || !rz || !rz.m || rz.m.phase !== 'bet') return;
+    rbet = i; lastBet = i; bet = betFor(bank, i); state = 'betwait'; rz.sendBet(rz.m.round, i, rPick); sfx.coin(); return;
+  }
   if (state === 'bet' && bank <= 0 && infinite) { toast(stash > 0 ? 'DEPOSIT FROM YOUR STASH FIRST' : 'OUT OF COIN. ' + fmt(GRANT) + ' MORE IN ' + grantIn(), 2200); return; }
   if (state !== 'bet' || bank <= 0) return;
   if (i < minIdx()) { toast(minIdx() === 3 ? 'LAST HAND: DOUBLE OR NOTHING ONLY' : 'THE STAKES ARE UP: 1/4 OR MORE', 1700); return; }
   if (!runLive) { runLive = true; if (!practice) Daily.startRun(GAME, day); stat(); }
   peeked = false; shielded = false;
-  lastBet = i;
+  lastBet = i; if (royale) { rbet = i; racts = ''; }
   bet = betFor(bank, i);
   // 12-23 (Eric: going all in was too strong): a fixed number of the meter's EIGHT bars per bet button, not the share
   // staked: 1/8 = 1 bar, 1/4 = 2, 1/2 = 3, Double or Nothing = 4. So two all-ins, or eight small bets, earn an offer
-  meter = Math.min(1, (Math.round(meter * 8) + barsFor(i)) / 8);   // never past full: a big bet on a nearly full bar wastes the rest
+  if (!royale) meter = Math.min(1, (Math.round(meter * 8) + barsFor(i)) / 8);   // never past full: a big bet on a nearly full bar wastes the rest
   //                // the share of your coin on the table goes toward the next upgrade
   bank -= bet;
   if (infinite) saveInf();                          // the stake is at risk from the moment it is down: a reload does not give it back
@@ -745,7 +774,7 @@ function placeBet(i) {
 }
 function hit() {
   if (state !== 'play') return;
-  offer = false;
+  offer = false; if (royale) { rz.act('H'); return; }
   if (!shoe.length) shoe = makeShoe(6, rnd);
   give(player, drawFor(shoe, armed));
   armed = null;
@@ -756,7 +785,7 @@ function hit() {
 }
 function stand() {
   if (state !== 'play') return;
-  offer = false;
+  offer = false; if (royale) { sfx.btn(); rz.act('S'); return; }
   state = 'dealer'; say('dealer');
   hole = false;
   sfx.btn();
@@ -786,7 +815,7 @@ function finish() {
   say('result', { outcome, net: r.net, dealerBust: handTotal(dealer).total > 21, p: handTotal(player).total, d: handTotal(dealer).total });
   resultAt = flashAt = creditBlink = performance.now();
   flashKind = outcome;
-  clearing = false; { const id = ++handId; after(HOLD[outcome] || 2000, () => { if (id === handId) clearTable(); }); }
+  clearing = false; if (royale) { /* Royale never gets here: the shared table settles every hand (royale.js settleRound) */ } else { const id = ++handId; after(HOLD[outcome] || 2000, () => { if (id === handId) clearTable(); }); }   // Royale: the hand stays on the felt until the whole table is done
   if (outcome === 'win' || outcome === 'blackjack') {
     const n = outcome === 'blackjack' ? 46 : 26;
     for (let i = 0; i < n; i++) coins.push({ x: 10 + Math.random() * 290, y: -12 - Math.random() * 150, vx: (Math.random() - 0.5) * 30, vy: 40 + Math.random() * 60 });
@@ -803,10 +832,12 @@ const METER_BARS = [1, 2, 3, 4];
 //   under 1,000: 1 2 3 4   |   1,000+: 0 1 2 3   |   10,000+: 0 0 1 2   |   100,000+: 0 0 0 1 (and it stays there)
 // All in always earns at least one. The gold dots on each bet button show what it earns right now.
 const INF_TIERS = [1000, 10000, 100000];
-const barsFor = i => { const own = infinite ? bank + stash : bank, tier = INF_TIERS.filter(v => own >= v).length; return Math.max(i === 3 ? 1 : 0, METER_BARS[i] - tier); };
+const barsFor = i => royale ? [0, 1, 2, 3][i] : barsForMain(i);   // Royale: one bar less, so 1/8 earns nothing
+const barsForMain = i => { const own = infinite ? bank + stash : bank, tier = INF_TIERS.filter(v => own >= v).length; return Math.max(i === 3 ? 1 : 0, METER_BARS[i] - tier); };
 let clearing = false, handId = 0;
 const HOLD = { blackjack: 2600, win: 2000, bust: 2000, lose: 2000, push: 1700 }, CLEAR_STEP = 240;
 function clearTable() {
+  if (royale) return;
   if (state !== 'result' || clearing || performance.now() - resultAt < 450) return;
   clearing = true; coins = [];
   const id = handId, total = dealer.length + player.length;
@@ -814,6 +845,7 @@ function clearTable() {
   after(total * CLEAR_STEP + 260, () => { if (id !== handId || state !== 'result') return; clearing = false; next(); });
 }
 function next() {
+  if (royale) return false;
   clearing = false;
   if (state !== 'result' || performance.now() - resultAt < 450) return false;
   coins = [];
@@ -925,6 +957,8 @@ function findCoin() {
 
 const BTN_COL = [['#8c1c1c', '#d0625a', '#460a0a'], ['#27456e', '#7f9cc4', '#10203a'], ['#2f6a30', '#84c07a', '#123414'], ['#8a5a1c', '#d9a860', '#40280a']];   // oxblood, ink blue, bottle green, ale
 function buttons() {
+  if (royale && state !== 'bet' && state !== 'play' && state !== 'draft' && state !== 'replace') return [];
+  if (state === 'ready') return [{ x: 26, y: 104, w: 172, h: 46, col: BTN_COL[2], kind: 'start', act: startDaily }];   // 12-21: the Daily waits for this press (on the felt)
   if (state === 'bet') {
     const bs = [];
     for (let i = 0; i < 3; i++) bs.push({ x: 10 + i * 57, y: 188, w: i === 2 ? 55 : 54, h: 38, col: BTN_COL[[0, 1, 3][i]], kind: 'frac', i, off: i < minIdx(), act: () => placeBet(i) });   // three shares; the small ones shut as the stakes rise
@@ -964,7 +998,7 @@ function drawButtons(t) {
   const bs = buttons();
   if (!bs.length) {
     R(37, 192, 246, 30, '#000'); R(38, 193, 244, 28, '#555');
-    textC(state === 'saving' ? 'SAVING...' : state === 'dealer' ? "DEALER'S TURN..." : 'NO MORE BETS...', 160, 200, '#bbb', 1, 2);
+    textC(royale ? royaleIdle() : state === 'saving' ? 'SAVING...' : state === 'dealer' ? "DEALER'S TURN..." : 'NO MORE BETS...', 160, 200, '#bbb', 1, 2);
     return;
   }
   bs.forEach((b, i) => {
@@ -996,6 +1030,10 @@ function drawButtons(t) {
         textC('+UPGRADE!', bx + 29, by + 3, a ? '#8c1010' : '#fff', 1, 2);
       }
       mini(b.hint, cx, y + 29, b.hot && (t / 150 | 0) & 1 ? '#fff' : '#ffd75a');   // 12-22: the yellow line under a button is in the small letter
+    } else if (b.kind === 'start') {
+      if (startSpr) { const sx = Math.round(cx - 84); g.drawImage(startSpr[2], sx + 1, y + 1); g.drawImage(startSpr[3], sx + 1, y + 20); g.drawImage(startSpr[0], sx, y); g.drawImage(startSpr[1], sx, y + 19); }
+      else { textC('START DAILY', cx, y + 6, '#fff', 2, 2, '#000'); textC('CHALLENGE', cx, y + 24, '#fff', 2, 2, '#000'); }
+      R(x + 2, y + b.h - 4, b.w - 4, 1, (t / 300 | 0) & 1 ? '#ffd75a' : b.col[1]);
     } else if (b.kind === 'key') {
       textC(b.label, cx, y + 11, '#fff', 2, 2, '#000');
     } else {
@@ -1100,27 +1138,7 @@ function drawTable(t) {
   if (msg) { ribbon(TX, 160, tw(msg, 1, 1) + 18); textC(msg, TX, 163, col); }
 
   // the house's offer after each hand: three to choose from; or, with your hands full, which of yours to give up
-  if (state === 'draft' || state === 'replace') {
-    R(12, 57, 199, 108, '#000'); R(13, 58, 197, 106, '#c9912a'); R(14, 59, 195, 104, '#1c100a');
-    if (state === 'draft') {
-      textC('CHOOSE AN UPGRADE', TX, 62, '#ffd75a');
-      offers.forEach((tp, i) => {
-        const cx = 46 + i * 66, on = i === offerSel && draftRow === 0;
-        if (on) R(cx - 17, 71, 34, 54, (t / 160 | 0) & 1 ? '#fff' : '#ffd75a');
-        g.drawImage(cardSpr[tp], 0, 0, 28, 48, cx - 14, 74, 28, 48);
-        if (!on) R(cx - 14, 74, 28, 48, 'rgba(0,0,0,0.25)');
-        UP_SCROLL[tp].forEach((ln, k) => mini(ln, cx, 129 + k * 7, on ? '#f0e2bd' : '#b89a6a'));   // what it does; its name is already on the card
-      });
-      mini(slots.includes(null) ? 'IT GOES IN YOUR EMPTY SLOT' : 'YOUR THREE ARE FULL: ONE MUST GO', TX, 155, '#8a7a5a');
-    } else {
-      textC('GIVE UP WHICH ONE?', TX, 62, '#ffd75a');
-      g.drawImage(cardSpr[pickTp], 0, 0, 28, 48, 30, 80, 28, 48);
-      mini('TAKING', 44, 132, '#b89a6a'); mini(UP_NAME[pickTp], 44, 139, '#ffd75a');
-      textC('PICK ONE OF YOUR', 134, 88, '#f0e2bd'); textC('THREE ON THE', 134, 99, '#f0e2bd'); textC('RIGHT TO REPLACE', 134, 110, '#f0e2bd');
-      const a = (t / 200 | 0) % 3; for (let k = 0; k < 3; k++) R(176 + k * 8, 128, 5, 5, k <= a ? '#ffd75a' : '#5a4426');
-      R(200, 126, 3, 9, '#ffd75a'); R(203, 128, 2, 5, '#ffd75a'); R(205, 130, 2, 1, '#ffd75a');
-    }
-  }
+  drawDraftBox(t);
 
   // the upgrade you were just handed, shown big until you bet
   if (popKind && state === 'bet' && t - popAt < 4000) {
@@ -1316,10 +1334,12 @@ function drawHelp(t) {
   textC('HOW TO PLAY', 160, 32, red, 2, 2);
   R(x + 40, 48, w - 80, 1, rule);
   R(x + w - 21, y + 6, 15, 15, '#000'); R(x + w - 20, y + 7, 13, 13, (t / 300 | 0) & 1 ? '#a8322c' : red); text('X', x + w - 16, y + 10, '#fff');
-  for (const [ly, s] of HELP) textC(s, 160, ly, ink);
+  for (const [ly, s] of HELP) if (!royale || ly < 180) textC(s, 160, ly, ink);
+  if (royale) { textC('STAKE 1/4 OR MORE TO FILL THE BAR', 160, 183, ink); textC('(1/8 EARNS NOTHING). A FULL BAR: PICK ONE.', 160, 192, ink); }
   textC('UPGRADES: PRESS UP, THEN ENTER (OR TAP)', 160, 123, red);
   UPGRADES.forEach((tp, i) => g.drawImage(cardSpr[tp], 0, 0, 28, 48, 49 + i * 38, 132, 28, 48));   // all six kinds; each says what it does on its face
-  textC(SCORE_END ? HANDS + ' HANDS. SCORE: YOUR SILVER AT THE END.' : (HANDS ? HANDS + ' HANDS. ' : '') + 'SCORE: THE MOST SILVER YOU HELD.', 160, 203, red);
+  if (royale) textC('LOWEST OUT EVERY ' + CUT_EVERY + ' ROUNDS. BROKE = OUT.', 160, 203, red);
+  else textC(SCORE_END ? HANDS + ' HANDS. SCORE: YOUR SILVER AT THE END.' : (HANDS ? HANDS + ' HANDS. ' : '') + 'SCORE: THE MOST SILVER YOU HELD.', 160, 203, red);
 }
 
 function draw(dt) {
@@ -1344,7 +1364,8 @@ function draw(dt) {
   R(274, 27, 36, 11, '#000'); R(275, 28, 34, 9, crtOn ? '#27456e' : '#555'); textC('CURVE', 292, 29, crtOn ? '#fff' : '#bbb');
 
   // the strip: the crier until you sit down, then the high score, large
-  if (infinite) {                                   // the strip shows what you have put by
+  if (royale) drawRoyaleStrip(t);
+  else if (infinite) {                                   // the strip shows what you have put by
     const num = short(stash), key = 'stash';
     if (marq) { if (key !== hiStr || !hiSpr) { hiSpr = [inkLine('Your Stash', MARQ_FONT, [255, 215, 90])]; hiStr = key; } if (hiSpr[0]) { const w = hiSpr[0].inkW + 6 + 10 + 4 + tw(num), x = Math.round(160 - w / 2); g.drawImage(hiSpr[0], x, 45); g.drawImage(coinG[10], x + hiSpr[0].inkW + 6, 47); text(num, x + hiSpr[0].inkW + 20, 49, '#ffd75a'); } }
     else textC('YOUR STASH  ' + fmt(stash), 160, 48, '#ffd75a');
@@ -1372,9 +1393,12 @@ function draw(dt) {
   else if (state === 'broke') drawBroke(t);
   else if (state === 'name' || state === 'saving') drawName(t);
   else if (!table) drawScores(t, attract);
+  else if (royale) drawRoyale(t);
   else drawTable(t);
   g.restore();
   if (table) drawPanel(t);
+  if (royale) drawRoyaleVeil(t);
+  if (state === 'ready') { const s0 = sel; state = 'bet'; sel = -1; drawButtons(t); state = 'ready'; sel = s0; drawReady(t); }   // the bet buttons wait, dimmed, under the veil
   drawButtons(t);
   textC('FOR AMUSEMENT ONLY - NO CASH VALUE', 160, 232, '#b89a6a');   // back by request (12-22): it sits on the frame under the counter
 
@@ -1394,6 +1418,7 @@ function draw(dt) {
 
 // the side panel's buttons, in its own 180 x 136 pixels. off = cannot be used just now
 function axButtons() {
+  if (royale) return qButtons();
   if (lbOpen) return [{ x: 10, y: AX_H - 26, w: 160, h: 18, label: 'BACK', col: BTN_COL[3], act: () => { lbOpen = false; } }];
   const now2 = state === 'bet', bs = [];
   // 12-23 (Eric): CASH OUT in four sizes; DEPOSIT is HALF or ALL only (a small deposit made a small table, and small tables farm the meter cheaply)
@@ -1425,8 +1450,8 @@ function drawStash(t) {
     g.drawImage(spr[16], 10, 20); text(short(stash), 30, 21, '#ffd75a', 2, 2);
     grant(); right('NEXT ' + GRANT + ' IN', 20, '#8a7a5a'); right(grantIn(), 30, '#b89a6a');
     R(10, 42, 160, 1, '#8a6a3a');
-    text('CASH OUT', 10, 47, '#f0e2bd'); right('TABLE TO STASH', 47, '#8a7a5a');
-    text('DEPOSIT', 10, 82, '#f0e2bd'); right('STASH TO TABLE', 82, '#8a7a5a');
+    text('CASH OUT', 10, 47, '#f0e2bd');
+    text('DEPOSIT', 10, 82, '#f0e2bd');
     if (state !== 'bet') mini('BETWEEN HANDS ONLY', 90, 115, (t / 400 | 0) & 1 ? '#e8964a' : '#b89a6a');
   }
   axButtons().forEach(draw1);
@@ -1450,7 +1475,338 @@ function frame(ts) {
     due.sort((a, b) => a.t - b.t).forEach(q => q.fn());
   }
   draw(dt);
-  if (infinite && ax) withCtx(ax, () => drawStash(now));
+  if ((infinite || royale) && ax) withCtx(ax, () => (royale ? drawQueue(now) : drawStash(now)));
+  if (royale) royaleTick(now);
+}
+
+/* ------------------------------------------------------------------ royale: the table of six */
+
+const ORD = n => n + (n % 100 >= 11 && n % 100 <= 13 ? 'TH' : ['TH', 'ST', 'ND', 'RD'][n % 10] || 'TH');
+// the six seats (table rows, inside the DY shift), 12-21 (Eric): no boxes, set on the corners of a hexagon like an
+// online poker table, clockwise from YOU at the lower left: left, upper left, upper right, right, lower right. These are
+// the middles of the others' little blocks (status / name / coin / cards); your own corner is drawn by drawRoyale
+const RSEAT = [[72, 150], [32, 116], [62, 83], [162, 83], [192, 116], [152, 150]];
+function onRoyale(ev, x) {
+  if (!running || !rz) return;
+  const m = rz.m;
+  if (ev === 'toast') { toast(x, 2200); return; }
+  if (ev === 'round' && m) {
+    const me = m.seats[m.me];
+    player = []; dealer = []; hole = true; outcome = null; bet = 0; rbet = 0; rWarned = false; armed = null; peeked = false; shielded = false; focusUp = -1; coins = [];
+    if (me && me.alive) {
+      bank = me.coin; slots = me.slots.slice();
+      meter = me.meter / 8; rPick = null; offers = []; pickTp = null;
+      if (me.draft && me.offers) { offers = me.offers.slice(); offerSel = 1; draftRow = 0; slotSel = 0; state = 'draft'; sel = 0; toast('A FULL BAR: PICK AN UPGRADE', 1800); sfx.coin(); say('draft'); }
+      else { state = 'bet'; sel = 0; say('bet'); if (x.r > 1) sfx.btn(); }
+    } else state = 'spect';
+  }
+  if (ev === 'deal' && m) {                           // every stake is in: the one deck is dealt round the table
+    offers = []; pickTp = null; rSync(); sfx.deal();
+    if (state === 'play') { sel = 0; say('turn', { p: handTotal(player).total }); }
+  }
+  if (ev === 'act' && m) {                            // someone acted (you, a player, a bot): draw it, and say so when it matters
+    rSync();
+    if (x.i < 0 || x.i === undefined) { if (x.dealer && x.a === 'D') sfx.deal(); return; }
+    if (x.forfeit) { toast(m.seats[x.i].name + ' FORFEITS THE HAND', 2000); return; }
+    const s = m.seats[x.i], mine = x.i === m.me, who = mine ? 'YOU' : s.name;
+    if (x.tp === 'dealer') { toast(x.bust ? 'THE DEALER BUSTS! EVERY HAND STANDING WINS' : who + ' MADE THE DEALER DRAW', 2000); if (x.bust) sfx.win(); else sfx.deal(); say('forced', { bust: !!x.bust }); }
+    if (!mine) return;
+    if (x.card) { sfx.deal(); const tt = handTotal(player).total; if (tt > 21) { sfx.bust(); shakeEnd = performance.now() + 300; } else if (state === 'play') say('hit', { p: tt }); }
+    if (x.tp === 'peek') toast("YOU SEE THE DEALER'S CARD!", 1800);
+    else if (x.tp === 'shield') toast('SHIELDED: LOSE ONLY HALF', 1800);
+    else if (x.tp === 'swap') toast('SWAPPED YOUR LAST CARD!', 1600);
+    else if (x.tp === 'high' || x.tp === 'low') toast('NEXT HIT: 7 OR ' + (x.tp === 'low' ? 'LOWER' : 'HIGHER') + '!', 1800);
+  }
+  if (ev === 'reveal' && m) {
+    const me = m.seats[m.me]; rSync(); hole = false;
+    if (me) { bank = me.coin; slots = me.slots.slice(); meter = me.meter / 8; }
+    if (me && me.last && (me.alive || me.outRound === m.round)) {
+      outcome = me.last.outcome; lastNet = me.last.net; state = 'result'; flashAt = performance.now(); flashKind = outcome;
+      if (outcome === 'win' || outcome === 'blackjack') outcome === 'blackjack' ? sfx.bj() : sfx.win(); else if (outcome === 'push') sfx.push(); else sfx.lose();
+      say('result', { outcome, net: lastNet, dealerBust: handTotal(dealer).total > 21, p: handTotal(player).total, d: handTotal(dealer).total });
+    }
+    for (const i of x.out) {
+      const s = m.seats[i];
+      if (i === m.me) { toast('YOU ARE OUT. ' + ORD(s.place) + ' PLACE', 3200); sfx.bust(); }
+      else toast(s.name + ' IS OUT' + (s.coin <= 0 ? ': BROKE' : ': LOWEST COIN'), 2600);
+    }
+  }
+  if (ev === 'end' && m) {
+    stat();                                         // the page's Royale ribbon shows the new rating
+    if (x.place === 1) { toast('YOU WIN THE TABLE!!', 4000); sfx.bj(); for (let i = 0; i < 46; i++) coins.push({ x: 10 + Math.random() * 290, y: -12 - Math.random() * 150, vx: (Math.random() - 0.5) * 30, vy: 40 + Math.random() * 60 }); }
+    state = 'lobby';
+  }
+}
+// the screen follows the table: your hand, the dealer's, your upgrades and coin, as the shared round has them
+function rSync() {
+  const m = rz && rz.m; if (!m || !m.hands) return;
+  const t0 = performance.now(), keep = (old, cards) => cards.map((c, k) => (old[k] && old[k].r === c.r && old[k].s === c.s ? old[k] : { r: c.r, s: c.s, t: t0 }));
+  const me = m.seats[m.me], h = m.hands[m.me], dl = m.dealer.slice();
+  if (dl[1] == null && h && h.peeked) dl[1] = m.peekHole || m.hole || null;     // you peeked: the server told you (or the local deck knows)
+  dealer = keep(dealer, dl.map(c => c || { r: 13, s: 3, hidden: true }));   // the hole card, face down, until it is turned
+  if (h) {
+    player = keep(player, h.cards); armed = h.armed; peeked = h.peeked; shielded = h.shielded; slots = h.slots.slice(); bet = h.bet;
+    if (m.phase === 'play') { bank = me.coin - h.bet; state = h.done ? 'result' : 'play'; if (h.done) outcome = null; }
+  }
+  hole = m.phase === 'play' && !(h && h.peeked && (m.peekHole || m.hole)) && !m.dealerBJ && !m.dealerBust;
+}
+// every frame: the coin under each name counts toward its new sum, and the clock plays for you when your time is up
+function royaleTick(t) {
+  const m = rz && rz.m; if (!m) return;
+  for (const s of m.seats) { if (m.phase !== 'play' && s.shown !== s.coin) { const d = s.coin - s.shown; s.shown = Math.abs(d) < 1 ? s.coin : s.shown + d * .12; } }
+  if (m.phase === 'bet' && Date.now() - m.phaseAt >= BET_MS) { if (state === 'draft' || state === 'replace') { if (state === 'replace') rPick = null; toBet(); } if (state === 'bet') { toast('TIME! 1/8 FOR YOU', 1600); placeBet(0); } }
+  if (m.phase !== 'play') return;
+  if (state === 'play' && !m.pending && Date.now() - m.phaseAt >= TURN_MS) { toast('TIME! YOU STAND', 1400); stand(); }
+}
+function royaleIdle() {
+  const p = rz ? rz.phase : 'lobby', m = rz && rz.m;
+  if (p === 'lobby') return 'JOIN A QUEUE ON THE LEFT';
+  if (p === 'queue') return 'WAITING FOR PLAYERS...';
+  if (p === 'seating') return 'TAKING SEATS...';
+  if (p === 'done') return 'GOOD GAME!';
+  if (state === 'betwait') return 'WAITING FOR BETS...';
+  if (state === 'spect') return 'YOU ARE OUT. WATCHING...';
+  if (m && m.phase === 'reveal') return 'THE ROUND IS SETTLED';
+  if (m && m.phase === 'go') return 'GET READY...';
+  if (state === 'result') { const w = m ? m.seats.filter(s => s.alive && !rz.moved(s)).length : 0; return w ? 'WAITING FOR ' + w + ' MORE...' : 'SETTLING...'; }
+  return "DEALER'S TURN...";
+}
+// a hand at any place: cards slide in from the little shoe
+function handAt(cards, x0, y, step, t, hideSecond) {
+  cards.forEach((c, i) => { const k = c.t ? Math.min(1, (t - c.t) / 140) : 1, tx = x0 + i * step; drawCard(c, Math.round(198 + (tx - 198) * k), Math.round(62 + (y - 62) * k), hideSecond && i === 1); });
+}
+function tinyBack(x, y) { R(x, y, 11, 15, '#000'); R(x + 1, y + 1, 9, 13, '#7a1c16'); R(x + 2, y + 2, 7, 11, '#a8322c'); R(x + 4, y + 5, 3, 5, '#ffd75a'); }
+function seatBadge(s, i, cx, cy, t) {
+  const m = rz.m, rev = m.phase === 'reveal' || m.phase === 'done', y = cy - 18, dim = !s.alive;
+  // line 1: what just happened (+12 / -8), or what they are doing now
+  if (!s.alive && s.place) mini('OUT ' + ORD(s.place), cx, y, '#c8322c');
+  else if (rev && s.last) mini(resultWord(s.last), cx, y, s.last.net > 0 ? '#84c07a' : s.last.net < 0 ? '#e86a5a' : '#b89a6a');
+  else if (s.away) mini('AWAY', cx, y, '#8a7a5a');
+  else if (m.phase === 'play' && m.hands && m.hands[i]) { const hh = m.hands[i], tt = handTotal(hh.cards).total; mini(!hh.done ? 'THINKING' : tt > 21 ? 'BUST' : isBlackjack(hh.cards) ? 'BLACKJACK' : 'STANDS ' + tt, cx, y, !hh.done ? '#b89a6a' : tt > 21 ? '#e86a5a' : '#84c07a'); }
+  else if (m.phase === 'bet') mini(rz.moved(s) ? 'BET IN' : 'BETTING', cx, y, rz.moved(s) ? '#84c07a' : '#b89a6a');
+  // the coin, small, over the name
+  coinLine(s.shown, cx, y + 7, dim);
+  mini(s.name, cx, y + 14, dim ? '#a8906a' : '#f0e2bd');
+  // the cards, centred under: none while bets are being placed, the first one face up once dealt, the whole hand when settled
+  if (rev && s.last && (s.alive || s.outRound === m.round)) tinyMid(s.last.pc, cx, y + 21);
+  else if (s.alive && m.phase === 'play' && m.hands && m.hands[i]) tinyMid(m.hands[i].cards, cx, y + 21);   // one deck: every hand lies face up as it grows
+}
+// what a seat's hand came to, for the line above its coin: WIN +12, LOSE -8, BUST -8, BLACKJACK +15, PUSH
+function resultWord(l) { const d = l.net, n = (d > 0 ? ' +' : d < 0 ? ' -' : '') + (d ? short(Math.abs(d)) : ''); return (l.outcome === 'blackjack' ? 'BLACKJACK' : l.outcome === 'bust' ? 'BUST' : l.outcome === 'push' ? 'PUSH' : d > 0 ? 'WIN' : 'LOSE') + n; }
+function coinLine(v, cx, y, dim) { const str = short(Math.round(v)), w = 6 + miniW(str), x = Math.round(cx - w / 2); coinDot(x, y, dim); mini(str, x + 6, y, dim ? '#b8a070' : '#ffd75a', -1); }
+function tinyMid(cards, cx, y) { const n = cards.length, step = n > 1 ? Math.min(12, Math.floor(21 / (n - 1))) : 0, w = 11 + step * (n - 1); tinyHand(cards, Math.round(cx - w / 2), y, w); }
+function coinDot(x, y, dim) { R(x + 1, y, 3, 5, dim ? '#7a6038' : '#a8742e'); R(x, y + 1, 5, 3, dim ? '#7a6038' : '#a8742e'); R(x + 1, y + 1, 3, 3, dim ? '#b8a070' : '#ffd75a'); }
+function drawRoyale(t) {
+  const m = rz && rz.m, live = m && (m.phase === 'play' || m.phase === 'reveal' || m.phase === 'done');
+  // the shoe, small, at the head of the table; the dealer's name and cards in the middle of the felt
+  for (let i = 2; i >= 0; i--) { R(194 + i, 61 - i, 13, 18, '#000'); if (backSpr) g.drawImage(backSpr, 0, 0, CW, CH, 195 + i, 62 - i, 11, 16); }   // the shoe stays in the upper right
+  const dt = dealer.length && live ? (hole ? '?' : String(handTotal(dealer).total)) : '';
+  if (m && m.deck && (m.phase === 'play' || m.phase === 'reveal')) mini('DECK ' + m.deck.length, 201, 81, '#d9c9a0');   // what is left of this round's one deck
+  if (!m || m.phase === 'go' || rz.phase === 'seating') { drawWaiting(t); return; }
+  textC('DEALER' + (dt ? ' ' + dt : ''), TX, 77, '#ffd75a');
+  if (live) handMid(dealer, 87, t, hole);
+  if (state === 'draft' || state === 'replace') { drawDraftBox(t); return; }
+  // the five others on the corners of a hexagon, clockwise from you
+  for (let k = 1; k < SEATS; k++) { const i = (m.me + k) % m.seats.length, s = m.seats[i], [x, y] = RSEAT[k]; if (s) seatBadge(s, i, x, y, t); }
+  // you, at the lower left: name, coin and total in the corner, your cards large beside them
+  const me = m.seats[m.me], rev = m.phase === 'reveal' || m.phase === 'done';
+  if (me && (!(m.phase === 'play' || rev) || (!me.alive && me.outRound !== m.round))) { seatBadge(me, m.me, RSEAT[0][0], RSEAT[0][1], t); return; }   // betting, or out (no more cards): an ordinary seat   // 12-21 (Eric): while bets go round you sit like everyone else; the corner and the big cards are for the deal
+  if (me) {
+    const dim = !me.alive;
+    const mx = 32;                                  // your corner's middle line
+    if (rev && me.last && (me.alive || me.outRound === m.round)) mini(resultWord(me.last), mx, 138, me.last.net > 0 ? '#84c07a' : me.last.net < 0 ? '#e86a5a' : '#b89a6a');
+    else if (m.phase === 'bet') mini(state === 'betwait' ? 'BET IN' : 'YOUR BET', mx, 138, state === 'betwait' ? '#84c07a' : '#ffd75a');
+    coinLine(me.shown, mx, 145, dim);
+    mini(me.name, mx, 152, dim ? '#b8a070' : '#ffd75a');
+    if (player.length) { const p = handTotal(player); mini('HAND ' + (p.soft && p.total < 21 ? (p.total - 10) + '/' + p.total : p.total), mx, 159, '#f0e2bd'); }
+    if (armed) mini('NEXT 7' + (armed === 'low' ? '-' : '+'), mx, 166, (t / 160 | 0) & 1 ? '#ffd75a' : UP_COL[armed]);
+    const n = player.length, step = n > 1 ? Math.min(15, Math.floor((74 - CW) / (n - 1))) : 0;
+    handAt(player, 56, 137, step, t, false);
+    if (dim && me.place) mini('OUT ' + ORD(me.place), mx, 131, '#e86a5a');   // its own line, over the round's result
+  }
+}
+// the table before the first round: seats fill as players come in (queue), bots walk in once it forms, then 3, 2, 1
+function drawWaiting(t) {
+  const m = rz && rz.m, p = rz ? rz.phase : 'lobby', going = p === 'match' && m && m.phase === 'go';
+  let seats = [];
+  if (m) {
+    let bot = 0;
+    seats = m.seats.map((s, i) => ({ s, i })).sort((a, b) => ((a.i - m.me + SEATS) % SEATS) - ((b.i - m.me + SEATS) % SEATS))
+      .map(({ s }) => (s.bot ? (going && Date.now() >= m.goAt + (++bot) * (FILL_MS / 6) ? s : null) : s));
+  } else if (p === 'queue') {
+    const me = myPid(), w = (rz.waiting || []).filter(q => q.pid !== me);
+    seats = [{ name: qName() || 'YOU', coin: 100 }, ...w.map(q => ({ name: q.name, coin: 100 }))].slice(0, SEATS);
+  }
+  for (let k = 0; k < SEATS; k++) {
+    const [cx, cy] = RSEAT[k], s = seats[k], y = cy - 18;
+    if (s) { coinLine(100, cx, y + 7, false); mini(s.name, cx, y + 14, k === 0 ? '#ffd75a' : '#f0e2bd'); }
+    else { mini('OPEN', cx, y + 10, '#5a3a2a'); for (let q = 0; q < 9; q++) if ((q + (t / 300 | 0)) % 3 === 0) R(cx - 9 + q * 2, y + 18, 1, 1, '#8a5a3a'); }
+  }
+  if (going) {                                      // 3, 2, 1 once every seat is taken
+    const since = Date.now() - m.goAt - FILL_MS;
+    if (since >= 0) { const n = 3 - Math.floor(since / 1000); if (n >= 1) bigDigit(String(n), TX, 106, 8 - Math.min(2, Math.floor((since % 1000) / 250)), t); }
+    else textC('TAKING SEATS...', TX, 104, '#f0e2bd');
+  } else textC('WAITING FOR PLAYERS', TX, 104, (t / 400 | 0) & 1 ? '#ffd75a' : '#f0e2bd');
+}
+// a big digit in the house style: each pixel of the 5x7 letter a square of ordered dither, gold over dark, with a black shadow
+const BAYER4 = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
+function bigDigit(ch, cx, cy, k, t) {
+  const gl = FONT[ch]; if (!gl) return;
+  const x0 = Math.round(cx - 2.5 * k), y0 = Math.round(cy - 3.5 * k);
+  for (let r = 0; r < 7; r++) for (let c = 0; c < 5; c++) if (gl[r] & (16 >> c)) R(x0 + c * k + 2, y0 + r * k + 2, k, k, '#000');
+  for (let r = 0; r < 7; r++) for (let c = 0; c < 5; c++) if (gl[r] & (16 >> c)) {
+    for (let yy = 0; yy < k; yy++) for (let xx = 0; xx < k; xx++) {
+      const X = x0 + c * k + xx, Y = y0 + r * k + yy, lit = (r * k + yy) / (7 * k);   // lighter at the top, darker at the foot, by the 4x4 Bayer threshold
+      g.fillStyle = BAYER4[(Y & 3) * 4 + (X & 3)] / 16 > lit * .9 ? '#ffe27a' : '#b07a18'; g.fillRect(X, Y, 1, 1);
+    }
+  }
+}
+function drawDraftBox(t) {
+  if (state !== 'draft' && state !== 'replace') return;
+    R(12, 57, 199, 108, '#000'); R(13, 58, 197, 106, '#c9912a'); R(14, 59, 195, 104, '#1c100a');
+    if (state === 'draft') {
+      textC('CHOOSE AN UPGRADE', TX, 62, '#ffd75a');
+      offers.forEach((tp, i) => {
+        const cx = 46 + i * 66, on = i === offerSel && draftRow === 0;
+        if (on) R(cx - 17, 71, 34, 54, (t / 160 | 0) & 1 ? '#fff' : '#ffd75a');
+        g.drawImage(cardSpr[tp], 0, 0, 28, 48, cx - 14, 74, 28, 48);
+        if (!on) R(cx - 14, 74, 28, 48, 'rgba(0,0,0,0.25)');
+        UP_SCROLL[tp].forEach((ln, k) => mini(ln, cx, 129 + k * 7, on ? '#f0e2bd' : '#b89a6a'));   // what it does; its name is already on the card
+      });
+      mini(slots.includes(null) ? 'IT GOES IN YOUR EMPTY SLOT' : 'YOUR THREE ARE FULL: ONE MUST GO', TX, 155, '#8a7a5a');
+    } else {
+      textC('GIVE UP WHICH ONE?', TX, 62, '#ffd75a');
+      g.drawImage(cardSpr[pickTp], 0, 0, 28, 48, 30, 80, 28, 48);
+      mini('TAKING', 44, 132, '#b89a6a'); mini(UP_NAME[pickTp], 44, 139, '#ffd75a');
+      textC('PICK ONE OF YOUR', 134, 88, '#f0e2bd'); textC('THREE ON THE', 134, 99, '#f0e2bd'); textC('RIGHT TO REPLACE', 134, 110, '#f0e2bd');
+      const a = (t / 200 | 0) % 3; for (let k = 0; k < 3; k++) R(176 + k * 8, 128, 5, 5, k <= a ? '#ffd75a' : '#5a4426');
+      R(200, 126, 3, 9, '#ffd75a'); R(203, 128, 2, 5, '#ffd75a'); R(205, 130, 2, 1, '#ffd75a');
+    }
+  }
+// a hand centred in the middle of the felt, squeezed to fit between the side seats
+function handMid(cards, y, t, hideSecond) {
+  const n = cards.length, room = 64, step = n > 1 ? Math.min(15, Math.floor((room - CW) / (n - 1))) : 0, x0 = Math.max(TX - room / 2, Math.round(TX - (CW + step * Math.max(0, n - 1)) / 2));
+  handAt(cards, x0, y, step, t, hideSecond);
+}
+// the strip: ROUND n, your clock as a bar that fills (and reddens, and flashes at the end), and three boxes to the next cut
+function drawRoyaleStrip(t) {
+  const m = rz && rz.m;
+  if (!m || m.phase === 'go' || rz.phase !== 'match' && rz.phase !== 'done') {
+    const s = rz && (rz.phase === 'queue' || rz.phase === 'seating') ? 'WAITING FOR PLAYERS ' + Math.min(SEATS, rz.count) + '/' + SEATS : m && m.phase === 'go' ? 'GET READY' : 'ROYALE: SIX SIT DOWN, ONE GETS UP';
+    textC(s, 160, 48, '#ffd75a'); return;
+  }
+  const r = m.round;
+  if (m.phase === 'done') { text('ROUND ' + r, 12, 48, '#ffd75a'); textC(m.seats[m.me].place === 1 ? 'YOU WON THE TABLE!' : 'THE TABLE IS DONE', 160, 48, '#fff3c4'); return; }
+  text('ROUND ' + r, 12, 48, '#ffd75a');
+  // the clock: a bar that fills over the bet clock, then over the play clock; what is happening is written on it
+  const bx = 62, bw = 190, by = 45, lim = m.phase === 'bet' ? BET_MS : TURN_MS, f = m.phase === 'bet' || m.phase === 'play' ? Math.min(1, (Date.now() - m.phaseAt) / lim) : 0;
+  R(bx - 1, by - 1, bw + 2, 13, '#000'); R(bx, by, bw, 11, '#2a1a0e');
+  if (f > 0) {
+    const col = f < .5 ? '#3c7a34' : f < .7 ? '#a8862a' : f < .85 ? '#b8601e' : '#a8221c', flash = f >= .85 && (t / 140 | 0) & 1;
+    const fw = Math.round(bw * f); R(bx, by, fw, 11, flash ? '#e86a5a' : col); R(bx, by, fw, 1, 'rgba(255,255,255,0.3)');
+  }
+  const waitN = m.seats.filter(q => q.alive && !rz.moved(q)).length;
+  let say2 = '';
+  if (t < toastEnd) say2 = toastMsg;
+  else if (m.phase === 'reveal') say2 = state === 'result' ? (outcome === 'push' ? 'PUSH' : lastNet > 0 ? 'YOU WIN ' + short(lastNet) : lastNet < 0 ? 'YOU LOSE ' + short(-lastNet) : 'ROUND SETTLED') : 'ROUND SETTLED';
+  else if (state === 'spect') say2 = 'WATCHING';
+  else if (m.phase === 'bet') say2 = state === 'bet' ? 'PLACE YOUR BET' : 'WAITING FOR ' + waitN + (waitN === 1 ? ' BET' : ' BETS');
+  else if (state === 'deal') say2 = 'DEALING...';
+  else if (state === 'play') say2 = 'HIT OR STAND?';
+  else if (state === 'dealer') say2 = "DEALER'S TURN";
+  else if (state === 'result') { const tt = handTotal(player).total; say2 = (tt > 21 ? 'BUST' : isBlackjack(player) ? 'BLACKJACK' : 'STAND ON ' + tt) + (waitN ? '. WAITING FOR ' + waitN : ''); }
+  if (say2) { noCoin = true; textC(say2, bx + bw / 2 + 1, by + 3, '#000'); noCoin = false; textC(say2, bx + bw / 2, by + 2, '#fff3c4'); }
+  // three boxes: the rounds left until the lowest coin goes
+  const done = (r - 1) % CUT_EVERY, settled = m.phase === 'reveal';
+  for (let k = 0; k < CUT_EVERY; k++) {
+    const x = 263 + k * 15, on = k < done || (settled && k === done), cur = k === done && !settled;
+    R(x, 46, 12, 11, '#000'); R(x + 1, 47, 10, 9, on ? (r % CUT_EVERY === 0 ? '#c8322c' : '#ffd75a') : cur ? ((t / 300 | 0) & 1 ? '#8a6a3a' : '#2a1a0e') : '#2a1a0e');
+  }
+}
+// before and after a table: the felt goes dark and says what is going on
+function drawRoyaleVeil(t) {
+  const p = rz ? rz.phase : 'lobby', m = rz && rz.m;
+  if (p === 'queue' || p === 'seating' || p === 'match') return;   // waiting and playing: the table itself shows it
+  R(0, 60, W, H - 60, 'rgba(6,3,1,0.72)');
+  for (let y = 60; y < H; y += 2) for (let x = (y >> 1) & 1; x < W; x += 2) R(x, y, 1, 1, '#000');
+  if (p === 'lobby' || (p === 'done' && !m)) {
+    textC('SIX SIT DOWN. ONE GETS UP.', TX, 74, '#ffd75a', 1, 2);
+    textC('EVERYONE STARTS WITH 100 COIN', TX, 96, '#f0e2bd');
+    textC('AND THE SAME THREE UPGRADES.', TX, 106, '#f0e2bd');
+    textC('LOWEST COIN OUT EVERY ' + CUT_EVERY + ' ROUNDS.', TX, 120, '#d9c9a0');
+    textC('GO BROKE AND YOU ARE OUT AT ONCE.', TX, 130, '#d9c9a0');
+    textC('ONE SHARED DECK A ROUND.', TX, 140, '#ffd75a');
+    textC('JOIN A QUEUE ON THE LEFT', TX, 150, (t / 400 | 0) & 1 ? '#ffd75a' : '#8a7a5a');
+  } else if (p === 'queue') {
+    textC('WAITING FOR PLAYERS', TX, 78, '#f0e2bd', 1, 2);
+    textC(rz.count + ' / ' + SEATS, TX, 100, '#ffd75a', 3, 3);
+    for (let k = 0; k < SEATS; k++) { const x = TX - SEATS * 9 + k * 18; R(x, 130, 12, 12, '#000'); R(x + 1, 131, 10, 10, k < rz.count ? '#ffd75a' : '#2a180c'); }
+    const s = Math.floor((Date.now() - rz.queuedAt) / 1000); textC('WAITED ' + Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'), TX, 152, '#8a7a5a');
+  } else if (p === 'seating') textC('TABLE FOUND. TAKING SEATS...', TX, 110, (t / 300 | 0) & 1 ? '#ffd75a' : '#f0e2bd', 1, 2);
+  else if (m && m.phase === 'go') { textC('THE TABLE IS FULL', TX, 96, '#ffd75a', 1, 2); textC(m.ranked ? 'RANKED GAME' : m.bots ? 'A TABLE OF BOTS' : 'NORMAL GAME', TX, 118, '#f0e2bd'); }
+  else if (p === 'done' && m) {
+    textC(m.seats[m.me].place === 1 ? 'YOU WON THE TABLE!!' : 'YOU PLACED ' + ORD(m.seats[m.me].place), TX, 62, '#ffd75a', 1, 2);
+    if (m.ranked && m.newElo) { const d = m.newElo[m.me] - m.seats[m.me].elo; textC('RATING ' + m.newElo[m.me] + '  (' + (d >= 0 ? '+' : '') + d + ')', TX, 79, d > 0 ? '#84c07a' : d < 0 ? '#e86a5a' : '#f0e2bd'); }
+    else textC(m.bots ? 'BOTS: YOUR RATING STAYS ' + rz.rating.r : 'NORMAL GAME: RATING STAYS ' + rz.rating.r, TX, 79, '#b89a6a');
+    m.seats.slice().sort((a, b) => a.place - b.place).forEach((s, k) => {
+      const y = 90 + k * 11, mine = s === m.seats[m.me], c = mine ? '#ffd75a' : '#f0e2bd';
+      text(ORD(s.place), 42, y, c); text(s.name, 72, y, c); const v = short(s.coin); text(v, 182 - tw(v), y, mine ? '#ffd75a' : '#b89a6a');
+    });
+    textC('QUEUE AGAIN ON THE LEFT', TX, 160, (t / 400 | 0) & 1 ? '#ffd75a' : '#8a7a5a');
+  }
+}
+// the queue panel (the stash panel's place, AX_W x AX_H)
+function qName() { const n = myTag(); return n === 'NO NAME' ? '' : n; }
+function qGo(kind) { if (!qName()) { toast('TYPE A USERNAME FIRST (TOP LEFT)', 2200); return; } rz.queue(kind); }
+function qButtons() {
+  if (!rz) return [];
+  const p = rz.phase, bs = [];
+  if (p === 'lobby' || p === 'done') {
+    bs.push({ x: 10, y: 44, w: 160, h: 26, label: 'QUEUE NORMAL', col: BTN_COL[2], act: () => qGo('normal') });   // 12-21 (Eric): large buttons, no notes under them
+    bs.push({ x: 10, y: 75, w: 160, h: 26, label: 'QUEUE RANKED', col: BTN_COL[1], act: () => qGo('ranked') });
+    [['EASY', 'easy'], ['NORMAL', 'normal'], ['HARD', 'hard']].forEach(([label, lv], k) => bs.push({ x: 10 + k * 55, y: 117, w: 50, h: 26, label, col: BTN_COL[3], act: () => { if (!qName()) { toast('TYPE A USERNAME FIRST (TOP LEFT)', 2200); return; } rz.fillBots(lv); } }));   // Play Bots, at three strengths
+  } else if (p === 'queue') {
+    bs.push({ x: 10, y: 104, w: 160, h: 18, label: 'CANCEL', col: BTN_COL[0], act: () => rz.cancel() });
+    if (rz.kind === 'normal') bs.push({ x: 10, y: 126, w: 160, h: 18, label: 'PLAY BOTS INSTEAD', col: BTN_COL[3], act: () => rz.fillBots() });
+  } else if (p === 'match') bs.push({ x: 10, y: AX_H - 22, w: 160, h: 16, label: rz.m && !rz.m.seats[rz.m.me].alive ? 'LEAVE TABLE' : 'GIVE UP', col: BTN_COL[0], act: () => { rz.leave(); state = 'lobby'; player = []; dealer = []; } });
+  return bs;
+}
+function drawQueue(t) {
+  R(0, 0, AX_W, AX_H, '#1c100a'); R(2, 2, AX_W - 4, AX_H - 4, '#c9912a'); R(3, 3, AX_W - 6, AX_H - 6, '#2a180c');
+  for (let y = 4; y < AX_H - 4; y += 6) R(3, y, AX_W - 6, 1, '#301c0e');
+  const right = (str, y, col) => text(str, 170 - tw(str), y, col);
+  const p = rz ? rz.phase : 'lobby', m = rz && rz.m, rt = rz ? rz.rating : { r: 1000, n: 0 };
+  text('ROYALE', 10, 8, '#ffd75a'); right(qName() || 'NO NAME', 8, qName() ? '#f0e2bd' : '#e8964a');
+  if (p === 'match' && m) {                         // the standings
+    text('ROUND ' + m.round, 10, 20, '#b89a6a'); right(m.ranked ? 'RANKED' : m.bots ? 'BOTS' : 'NORMAL', 20, '#7f9cc4');
+    R(10, 30, 160, 1, '#8a6a3a');
+    m.seats.map((s, i) => ({ s, i })).sort((a, b) => (b.s.alive - a.s.alive) || (a.s.alive ? b.s.coin - a.s.coin : a.s.place - b.s.place)).forEach(({ s, i }, k) => {
+      const y = 35 + k * 13, mine = i === m.me, c = !s.alive ? '#a8906a' : mine ? '#ffd75a' : '#f0e2bd';
+      if (mine) R(8, y - 2, 164, 11, '#3a2410');
+      text(s.alive ? String(k + 1) : 'X', 12, y, s.alive ? '#b89a6a' : '#8c1c1c'); text(s.name, 24, y, c);
+      right(short(Math.round(s.shown)), y, c);
+    });
+  } else {
+    text('RATING', 10, 20, '#b89a6a'); text(String(rt.r), 10 + tw('RATING') + 6, 20, '#ffd75a'); right(rt.n + ' RANKED', 20, '#8a7a5a');
+    R(10, 30, 160, 1, '#8a6a3a');
+    if (p === 'done' && m) {
+      const me = m.seats[m.me]; text(me.place === 1 ? 'YOU WON!' : 'YOU PLACED ' + ORD(me.place), 10, 36, '#fff3c4');
+      if (m.ranked && m.newElo) { const d = m.newElo[m.me] - me.elo; right((d >= 0 ? '+' : '') + d, 36, d >= 0 ? '#84c07a' : '#e86a5a'); }
+    } else if (p === 'queue') {
+      text((rz.kind === 'ranked' ? 'RANKED' : 'NORMAL') + ' QUEUE', 10, 38, '#f0e2bd');
+      g.drawImage(spr[16], 10, 52); text(rz.count + ' / ' + SEATS, 30, 53, '#ffd75a', 2, 2);
+      const s = Math.floor((Date.now() - rz.queuedAt) / 1000); right(Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'), 58, '#b89a6a');
+      mini('THE TABLE STARTS WHEN SIX ARE HERE', 90, 80, '#8a7a5a');
+      if (rz.err) mini(rz.err, 90, 90, '#e8964a');
+    } else if (p === 'seating') textC('TAKING SEATS...', 90, 60, '#ffd75a');
+    if (p === 'lobby' || p === 'done') mini('PLAY BOTS', 90, 108, '#b89a6a');
+    if (p === 'lobby' && rz && rz.err) mini(rz.err, 90, 38, '#e8964a');
+  }
+  const bs = qButtons();
+  bs.forEach((b, k) => {
+    R(b.x - 1, b.y - 1, b.w + 2, b.h + 2, k === axSel ? '#ffd75a' : '#000'); R(b.x, b.y, b.w, b.h, b.col[0]); R(b.x, b.y, b.w, 2, b.col[1]); R(b.x, b.y + b.h - 2, b.w, 2, b.col[2]);
+    textC(b.label, b.x + b.w / 2, b.y + Math.floor((b.h - 7) / 2), '#fff', 1, 1, '#000');
+  });
 }
 
 /* ------------------------------------------------------------------ input */
@@ -1556,7 +1912,7 @@ const EAT = ['mousedown', 'mouseup', 'click', 'dblclick', 'contextmenu', 'pointe
 
 export function start(hostEl, options) {
   if (running) stop();
-  host = hostEl; opts = options || {}; infinite = !!opts.infinite; practice = !!opts.practice || infinite; crtOn = opts.crt !== false;
+  host = hostEl; opts = options || {}; infinite = !!opts.infinite; royale = !!opts.royale; practice = !!opts.practice || infinite || royale; crtOn = opts.crt !== false;
   running = true;
 
   cv = document.createElement('canvas');
@@ -1568,7 +1924,7 @@ export function start(hostEl, options) {
   g.imageSmoothingEnabled = false;
 
   buildBg(); buildLights(); buildSprites(); buildBack(); buildStamp(); buildCards(); buildScroll(); buildVines();
-  titleSpr = null; labelSpr = null; marq = null; hiSpr = null; hiStr = ''; hoverUp = -1; focusUp = -1; helpOn = false;
+  titleSpr = null; labelSpr = null; startSpr = null; marq = null; hiSpr = null; hiStr = ''; hoverUp = -1; focusUp = -1; helpOn = false;
   if (document.fonts && document.fonts.load) {      // the blackletter title needs its web font; the bitmap one stands in until then
     const mine = cv;
     Promise.all([document.fonts.load(TITLE_FONT, '21 Vices'), document.fonts.load(LABEL_FONT, 'Dealer You'), document.fonts.load(MARQ_FONT, 'High Score')]).then(() => { if (running && cv === mine && document.fonts.check(TITLE_FONT, '21 Vices')) buildTitle(); }, () => {});
@@ -1606,11 +1962,24 @@ export function start(hostEl, options) {
       withCtx(ax, () => drawStash(now));
     }
   }
+  if (royale) {                                     // the queue panel takes the stash panel's place; the table waits for six
+    rWarned = false; slots = START.slice();
+    rz = createRoyale({ pid: myPid(), getName: () => clean(myTag() === 'NO NAME' ? '' : myTag()) || 'NO NAME', on: onRoyale });
+    if (opts.aux) {
+      axHost = opts.aux; ax = document.createElement('canvas'); ax.width = AX_W; ax.height = AX_H;
+      ax.style.cssText = 'display:block;width:100%;height:100%;background:#000;touch-action:none;user-select:none;-webkit-user-select:none;outline:none;cursor:pointer;image-rendering:crisp-edges;image-rendering:pixelated;';
+      axHost.textContent = ''; axHost.appendChild(ax);
+      ax.addEventListener('pointerdown', onAx); ax.addEventListener('pointermove', onAxMove); ax.addEventListener('pointerleave', onAxLeave);
+      withCtx(ax, () => drawQueue(now));
+    }
+  }
   const done = practice ? null : Daily.get(GAME, day).done;
   if (done && Array.isArray(done.log)) {            // today's daily is already played: show its end card, not a new game
     log = done.log; runBest = done.score || START_BANK; runHands = log.length; bank = 0; runLive = true;
     state = 'over'; overAt = now; sel = 1; scroll = 0; loadCrowd(); say('done');
-  } else say('bet', { first: true });
+  } else if (royale) { state = 'lobby'; sel = 0; bank = 100; }   // the rules are the SIX SIT DOWN text on the dark felt (12-21, Eric: no pop-up)
+  else if (!practice) { state = 'ready'; sel = 0; }   // the Daily waits for START DAILY CHALLENGE
+  else say('bet', { first: true });
   loadBoard();
 
   window.addEventListener('keydown', onKey, true);
@@ -1623,15 +1992,17 @@ export function start(hostEl, options) {
   EAT.forEach(n => cv.addEventListener(n, eat));
 
   // tiny debug handle, only with ?debug: __bj() reads, __bj({ bank, inv, offer, idle }) pokes (tests)
+  if (opts.debug) window.__rz = () => rz;
   if (opts.debug) window.__bj = o => {
     if (o) { if (o.bank != null) bank = o.bank; if (o.slots) slots = o.slots; if (o.hand != null) runHands = o.hand; if (o.meter != null) meter = o.meter; if ('offer' in o) offer = o.offer; if (o.idle) idleAt -= o.idle; }
-    return { st: state, bank, bet, hands, best, out: outcome, p: handTotal(player).total, d: handTotal(dealer).total, dn: dealer.length, day, runNo, slots: slots.slice(), offers: offers.slice(), meter, hand: runHands, minIdx: minIdx(), practice, infinite, stash, seed: seedStr, peeked, shielded, pop: popKind, help: helpOn, title: !!titleSpr, armed, offer, nm: nm.join(''), ns, run: runBest, rank: myRank, board, attract: isAttract(performance.now()), last: player.length ? player[player.length - 1].r : 0 };
+    return { rz: rz && { phase: rz.phase, round: rz.m && rz.m.round, mp: rz.m && rz.m.phase, seats: rz.m && rz.m.seats.map(s => [s.name, s.coin, s.alive, s.place]) }, racts, st: state, bank, bet, hands, best, out: outcome, p: handTotal(player).total, d: handTotal(dealer).total, dn: dealer.length, day, runNo, slots: slots.slice(), offers: offers.slice(), meter, hand: runHands, minIdx: minIdx(), practice, infinite, stash, seed: seedStr, peeked, shielded, pop: popKind, help: helpOn, title: !!titleSpr, armed, offer, nm: nm.join(''), ns, run: runBest, rank: myRank, board, attract: isAttract(performance.now()), last: player.length ? player[player.length - 1].r : 0 };
   };
   raf = requestAnimationFrame(frame);
 }
 
 export function stop() {
   running = false;
+  if (rz) { rz.destroy(); rz = null; } royale = false;
   cancelAnimationFrame(raf); raf = 0;
   queue = [];
   asyncId++;

@@ -17,6 +17,7 @@ const MODES = [
   { id: 'vices', name: 'Daily', file: './blackjack.js', fmt: coins, opts: {} },
   { id: 'practice', name: 'Practice', file: './blackjack.js', fmt: coins, opts: { practice: true } },
   { id: 'infinite', name: 'Infinite', file: './blackjack.js', fmt: coins, opts: { infinite: true } },   // no end: a saved stash you cash out to and deposit from
+  { id: 'royale', name: 'Royale', file: './blackjack.js', fmt: coins, opts: { royale: true } },        // 12-21: six at a table over the net, last one standing (royale.js); the side panel is the queue
 ];
 
 const $ = id => document.getElementById(id);
@@ -58,12 +59,12 @@ async function open(m, byHand) {                    // byHand = someone pressed 
     const mod = await import(m.file);
     if (mode !== m) return;
     host.innerHTML = ''; game = mod;
-    const aux = $('aux'); aux.hidden = !m.opts.infinite;
+    const aux = $('aux'); aux.hidden = !(m.opts.infinite || m.opts.royale);
     mod.start(host, { ...m.opts, aux, sound: byHand ? (m.id === 'vices' ? 'daily' : 'practice') : null, crt: crtOn, onCrt: setCrt, onStat: paintModes, onSay: (ev, x) => dealer && dealer.on(ev, x), onShare: share, onPractice: () => open(MODES[1], true), fresh: /[?&]fresh/.test(location.search), debug: /[?&]debug/.test(location.search) });
     const src = host.querySelector('canvas'); if (!src) return;
     src.classList.add('arc-src'); crt = makeCrt(src);
     if (crt) host.appendChild(crt.cv);
-    const side = m.opts.infinite ? aux.querySelector('canvas') : null;     // Infinite's side panel is its own small picture, shown through its own tube
+    const side = m.opts.infinite || m.opts.royale ? aux.querySelector('canvas') : null;     // Infinite's side panel is its own small picture, shown through its own tube
     if (side) { side.classList.add('arc-src'); crt2 = makeCrt(side, [side.width, side.height]); if (crt2) aux.appendChild(crt2.cv); aux.classList.toggle('raw', !crt2); }
     placeAux();
     setCrt(crtOn);                                      // no WebGL = the plain picture, whatever the button says
@@ -98,6 +99,7 @@ function paintModes() {
   $('sModes').innerHTML = MODES.map(m => {
     let best = m.id === 'vices' ? Daily.get(m.id).best : 0;                   // today's best rides on the Daily ribbon once you have played
     if (m.id === 'infinite') try { best = (JSON.parse(localStorage.getItem('tl:infinite') || 'null') || {}).stash || 0; } catch (e) { best = 0; }   // and your stash on the Infinite one
+    if (m.id === 'royale') { let r = 1000; try { r = (JSON.parse(localStorage.getItem('tl:elo') || 'null') || {}).r || 1000; } catch (e) { /* ignore */ } return `<button class="s-mode${mode && mode.id === m.id ? ' on' : ''}" type="button" data-mode="${m.id}"><span>${m.name}</span><small class="crown" title="Your Royale rating">${Math.round(r)}</small></button>`; }   // your ranked rating, a crown before it
     return `<button class="s-mode${mode && mode.id === m.id ? ' on' : ''}" type="button" data-mode="${m.id}"><span>${m.name}</span>${best ? '<small class="coin" title="Your daily best">' + m.fmt(best) + '</small>' : ''}</button>`;
   }).join('');
 }
