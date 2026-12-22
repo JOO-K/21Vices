@@ -16,7 +16,7 @@
 
 import { top, submit, clean } from './scores.js';
 import * as Daily from './daily.js';
-import { createRoyale, myPid, TURN_MS, BET_MS, CUT_EVERY, SEATS, FILL_MS } from './royale.js';
+import { createRoyale, myPid, dealerShowMs, DEALER_FLIP_MS, DEALER_STEP_MS, TURN_MS, BET_MS, CUT_EVERY, SEATS, FILL_MS } from './royale.js';
 
 export const title = 'BLACKJACK';
 
@@ -467,13 +467,13 @@ function buildCards() {
         for (const [x, y, w] of [[9, 12, 10], [7, 13, 14], [6, 14, 16], [6, 15, 16], [6, 16, 16], [7, 17, 14], [9, 18, 10]]) R(x, y, w, 1, '#fff8e0');
         R(11, 12, 6, 7, col); R(12, 11, 4, 9, col); R(13, 14, 2, 3, '#000'); R(12, 13, 1, 1, '#fff');
         R(8, 8, 1, 2, ink); R(13, 7, 1, 2, ink); R(14, 7, 1, 2, ink); R(19, 8, 1, 2, ink); R(8, 22, 1, 2, ink); R(19, 22, 1, 2, ink);
-        mini('SEE HIS', 14, 33, ink); mini('CARD', 14, 40, ink);
+        mini('PEEK', 14, 33, ink); mini('DEALER', 14, 40, ink);
       } else if (tp === 'swap') {                   // one card out, one card in
         R(4, 7, 10, 14, '#000'); R(5, 8, 8, 12, '#f4ead0'); R(7, 11, 4, 4, '#b01818'); R(8, 10, 2, 6, '#b01818');
         R(14, 15, 10, 14, '#000'); R(15, 16, 8, 12, '#f4ead0'); R(17, 19, 4, 5, '#101010'); R(18, 18, 2, 7, '#101010');
         R(16, 8, 5, 1, col); R(20, 9, 1, 4, col); R(19, 11, 3, 1, col); R(20, 12, 1, 1, col);
         R(7, 26, 5, 1, col); R(7, 22, 1, 4, col); R(6, 23, 3, 1, col); R(7, 22, 1, 1, col);
-        mini('SWAP MY', 14, 33, ink); mini('LAST', 14, 40, ink);
+        mini('SWAP', 14, 33, ink); mini('CARD', 14, 40, ink);
       } else if (tp === 'shield') {                 // a heater shield with a red cross
         for (const [x, y, w] of [[7, 6, 14], [7, 7, 14], [7, 8, 14], [7, 9, 14], [7, 10, 14], [7, 11, 14], [7, 12, 14], [7, 13, 14], [7, 14, 14], [7, 15, 14], [7, 16, 14], [7, 17, 14], [8, 18, 12], [8, 19, 12], [9, 20, 10], [9, 21, 10], [10, 22, 8], [11, 23, 6], [12, 24, 4], [13, 25, 2]]) { R(x, y, w, 1, '#000'); if (y > 6 && w > 2) R(x + 1, y, w - 2, 1, y < 9 ? '#c3c8cf' : '#8f959e'); }
         R(13, 8, 2, 14, '#b01818'); R(9, 12, 10, 2, '#b01818'); R(8, 8, 1, 9, '#e6e9ed');
@@ -1490,6 +1490,7 @@ function onRoyale(ev, x) {
   if (!running || !rz) return;
   const m = rz.m;
   if (ev === 'toast') { toast(x, 2200); return; }
+  if (ev === 'rated' && !revealDone()) { rRated = x; return; }   // (said after the dealer has played)
   if (ev === 'rated') { stat(); toast('RATING ' + x.r + '  (' + (x.d >= 0 ? '+' : '') + x.d + ')', 3200); return; }   // the page's Royale ribbon and the panel follow at once
   if (ev === 'round' && m) {
     const me = m.seats[m.me];
@@ -1502,12 +1503,12 @@ function onRoyale(ev, x) {
     } else state = 'spect';
   }
   if (ev === 'deal' && m) {                           // every stake is in: the one deck is dealt round the table
-    offers = []; pickTp = null; rSync(); sfx.deal();
-    if (state === 'play') { sel = 0; say('turn', { p: handTotal(player).total }); }
+    offers = []; pickTp = null; dealSchedule(m); rSync();
+    say('deal');
   }
   if (ev === 'act' && m) {                            // someone acted (you, a player, a bot): draw it, and say so when it matters
     rSync();
-    if (x.i < 0 || x.i === undefined) { if (x.dealer && x.a === 'D') sfx.deal(); return; }
+    if (x.i < 0 || x.i === undefined) return;
     if (x.forfeit) { toast(m.seats[x.i].name + ' FORFEITS THE HAND', 2000); return; }
     const s = m.seats[x.i], mine = x.i === m.me, who = mine ? 'YOU' : s.name;
     if (x.tp === 'dealer') { toast(x.bust ? 'THE DEALER BUSTS! EVERY HAND STANDING WINS' : who + ' MADE THE DEALER DRAW', 2000); if (x.bust) sfx.win(); else sfx.deal(); say('forced', { bust: !!x.bust }); }
@@ -1520,17 +1521,26 @@ function onRoyale(ev, x) {
   }
   if (ev === 'reveal' && m) {
     const me = m.seats[m.me]; rSync(); hole = false;
-    if (me) { bank = me.coin; slots = me.slots.slice(); meter = me.meter / 8; }
-    if (me && me.last && (me.alive || me.outRound === m.round)) {
-      outcome = me.last.outcome; lastNet = me.last.net; state = 'result'; flashAt = performance.now(); flashKind = outcome;
-      if (outcome === 'win' || outcome === 'blackjack') outcome === 'blackjack' ? sfx.bj() : sfx.win(); else if (outcome === 'push') sfx.push(); else sfx.lose();
-      say('result', { outcome, net: lastNet, dealerBust: handTotal(dealer).total > 21, p: handTotal(player).total, d: handTotal(dealer).total });
-    }
-    for (const i of x.out) {
-      const s = m.seats[i];
-      if (i === m.me) { toast('YOU ARE OUT. ' + ORD(s.place) + ' PLACE', 3200); sfx.bust(); }
-      else toast(s.name + ' IS OUT' + (s.coin <= 0 ? ': BROKE' : ': LOWEST COIN'), 2600);
-    }
+    rReveal = { at: performance.now(), n: dealer.length, done: performance.now() + dealerShowMs(dealer.length) };
+    dealer.forEach((c, k) => { c.t = k >= 2 ? dealerCardAt(k) : 0; });   // his draws slide out of the shoe one by one; the hole card turns where it lies
+    for (let k = 1; k < dealer.length; k++) after(dealerCardAt(k) - performance.now(), () => sfx.deal());
+    if (me) { slots = me.slots.slice(); meter = me.meter / 8; }
+    state = me && me.last && (me.alive || me.outRound === m.round) ? 'result' : state; outcome = null;
+    after(rReveal.done - performance.now(), () => {       // the results, once the dealer has finished
+      if (!running || rz.m !== m) return;
+      if (me) bank = me.coin;
+      if (me && me.last && (me.alive || me.outRound === m.round)) {
+        outcome = me.last.outcome; lastNet = me.last.net; flashAt = performance.now(); flashKind = outcome;
+        if (outcome === 'win' || outcome === 'blackjack') outcome === 'blackjack' ? sfx.bj() : sfx.win(); else if (outcome === 'push') sfx.push(); else sfx.lose();
+        say('result', { outcome, net: lastNet, dealerBust: handTotal(dealer).total > 21, p: handTotal(player).total, d: handTotal(dealer).total });
+      }
+      for (const i of x.out) {
+        const s = m.seats[i];
+        if (i === m.me) { toast('YOU ARE OUT. ' + ORD(s.place) + ' PLACE', 3200); sfx.bust(); }
+        else toast(s.name + ' IS OUT' + (s.coin <= 0 ? ': BROKE' : ': LOWEST COIN'), 2600);
+      }
+      if (rRated) { const q = rRated; rRated = null; onRoyale('rated', q); }
+    });
   }
   if (ev === 'end' && m) {
     stat();                                         // the page's Royale ribbon shows the new rating
@@ -1542,25 +1552,50 @@ function onRoyale(ev, x) {
 function rSync() {
   const m = rz && rz.m; if (!m || !m.hands) return;
   const t0 = performance.now(), keep = (old, cards) => cards.map((c, k) => (old[k] && old[k].r === c.r && old[k].s === c.s ? old[k] : { r: c.r, s: c.s, t: t0 }));
-  const me = m.seats[m.me], h = m.hands[m.me], dl = m.dealer.slice();
+  const me = m.seats[m.me], h = m.hands[m.me], dl = m.phase === 'play' ? m.dealer.slice(0, 2) : m.dealer.slice();   // his end-of-round cards wait for the reveal, which brings them out one by one
   if (dl[1] == null && h && h.peeked) dl[1] = m.peekHole || m.hole || null;     // you peeked: the server told you (or the local deck knows)
   dealer = keep(dealer, dl.map(c => c || { r: 13, s: 3, hidden: true }));   // the hole card, face down, until it is turned
+  dealer.forEach((c, k) => { const w = dealtAt('D', k); if (w && k < 2 && m.phase === 'play') c.t = w; });
   if (h) {
     player = keep(player, h.cards); armed = h.armed; peeked = h.peeked; shielded = h.shielded; slots = h.slots.slice(); bet = h.bet;
-    if (m.phase === 'play') { bank = me.coin - h.bet; state = h.done ? 'result' : 'play'; if (h.done) outcome = null; }
+    if (m.phase === 'play') { bank = me.coin - h.bet; state = dealing() ? 'deal' : h.done ? 'result' : 'play'; if (h.done && !dealing()) outcome = null; }
+    player.forEach((c, k) => { const w = dealtAt(m.me, k); if (w && k < 2) c.t = w; });
   }
   hole = m.phase === 'play' && !(h && h.peeked && (m.peekHole || m.hole)) && !m.dealerBJ && !m.dealerBust;
 }
 // every frame: the coin under each name counts toward its new sum, and the clock plays for you when your time is up
+// THE DEAL, CARD BY CARD (12-21, Eric: "so your card is the last one you see"). Only how it is shown: the cards are
+// already known. Round the table from the seat after yours, you last; the dealer's up card; round again; his hole card;
+// and your second card the very last of all. DEAL_STEP between cards; your buttons wait until it is done.
+const DEAL_STEP = 240;
+// THE DEALER'S PLAY (12-21, Eric: "one at a time instead of all at once"): when every hand is finished his hole card turns,
+// then each card he draws lands, and only after his last one do the results show (words, coin, who is out, your rating)
+let rReveal = null, rRated = null;                                    // { at, n, done }
+const revealDone = () => !rReveal || performance.now() >= rReveal.done;
+const dealerCardAt = k => (!rReveal ? 0 : k === 1 ? rReveal.at + DEALER_FLIP_MS : k >= 2 ? rReveal.at + DEALER_FLIP_MS + (k - 1) * DEALER_STEP_MS : 0);
+let rDeal = null;                                     // { at, when: Map('seat|k' -> ms), end }
+function dealSchedule(m) {
+  const n = m.seats.length, order = []; for (let k = 1; k <= n; k++) { const i = (m.me + k) % n; if (m.hands && m.hands[i]) order.push(i); }   // ends with you (if you are in)
+  const others = order.filter(i => i !== m.me), mine = order.includes(m.me), seq = [];
+  order.forEach(i => seq.push(i + '|0')); seq.push('D|0');
+  others.forEach(i => seq.push(i + '|1')); seq.push('D|1'); if (mine) seq.push(m.me + '|1');
+  const at = performance.now() + 150, when = new Map(); seq.forEach((key, k) => when.set(key, at + k * DEAL_STEP));
+  rDeal = { at, when, end: at + seq.length * DEAL_STEP, played: 0, n: seq.length };
+}
+const dealtAt = (who, k) => (rDeal && rDeal.when.has(who + '|' + k) ? rDeal.when.get(who + '|' + k) : 0);   // 0 = not part of the deal (or no deal running)
+const dealing = () => rDeal && performance.now() < rDeal.end;
 let rCount = null, rBots = 0;                          // the countdown number last sounded; bots seen sitting down
 function royaleTick(t) {
   const m = rz && rz.m; if (!m) { rCount = null; rBots = 0; return; }
+  if (rDeal && rDeal.played < rDeal.n && performance.now() >= rDeal.at + rDeal.played * DEAL_STEP) { rDeal.played++; sfx.deal(); }   // a card's flick as each lands
+  if (rDeal && !dealing() && state === 'deal' && m.phase === 'play') { rSync(); if (state === 'play') { sel = 0; say('turn', { p: handTotal(player).total }); } }   // the deal is done: your turn
+  if (m.phase === 'go' && m.seats[m.me]) slots = m.seats[m.me].slots.slice();   // the table's own three, from the moment you sit down
   if (m.phase === 'go' && rz.phase === 'match') {   // 12-21 (Eric): a note for each of 3, 2, 1 and a brighter one for START
     const since = Date.now() - m.goAt - FILL_MS, n = since < 0 ? null : since < 3000 ? 3 - Math.floor(since / 1000) : 0;
     if (m.bots) { const seated = m.seats.filter(q => q.bot).filter((q, k) => Date.now() >= m.goAt + (k + 1) * (FILL_MS / 6)).length; if (seated > rBots) { rBots = seated; sfx.coin(); } }
     if (n !== null && n !== rCount) { rCount = n; audioInit(); if (n > 0) { bell(523, 0, .5, .32); thud(110, 0, .2, .35); } else { bell(784, 0, .7, .34); bell(1047, .09, .8, .3); bell(1319, .18, .9, .26); } }
   } else if (m.phase !== 'go') { rCount = null; rBots = 0; }
-  for (const s of m.seats) { if (m.phase !== 'play' && s.shown !== s.coin) { const d = s.coin - s.shown; s.shown = Math.abs(d) < 1 ? s.coin : s.shown + d * .12; } }
+  for (const s of m.seats) { if (m.phase !== 'play' && revealDone() && s.shown !== s.coin) { const d = s.coin - s.shown; s.shown = Math.abs(d) < 1 ? s.coin : s.shown + d * .12; } }
   if (m.phase === 'bet' && Date.now() - m.phaseAt >= BET_MS) { if (state === 'draft' || state === 'replace') { if (state === 'replace') rPick = null; toBet(); } if (state === 'bet') { toast('TIME! 1/8 FOR YOU', 1600); placeBet(0); } }
   if (m.phase !== 'play') return;
   if (state === 'play' && !m.pending && Date.now() - m.phaseAt >= TURN_MS) { toast('TIME! YOU STAND', 1400); stand(); }
@@ -1575,19 +1610,22 @@ function royaleIdle() {
   if (state === 'spect') return 'YOU ARE OUT. WATCHING...';
   if (m && m.phase === 'reveal') return 'THE ROUND IS SETTLED';
   if (m && m.phase === 'go') return 'GET READY...';
+  if (state === 'deal') return 'DEALING...';
   if (state === 'result') { const w = m ? m.seats.filter(s => s.alive && !rz.moved(s)).length : 0; return w ? 'WAITING FOR ' + w + ' MORE...' : 'SETTLING...'; }
   return "DEALER'S TURN...";
 }
 // a hand at any place: cards slide in from the little shoe
 function handAt(cards, x0, y, step, t, hideSecond) {
-  cards.forEach((c, i) => { const k = c.t ? Math.min(1, (t - c.t) / 140) : 1, tx = x0 + i * step; drawCard(c, Math.round(198 + (tx - 198) * k), Math.round(62 + (y - 62) * k), hideSecond && i === 1); });
+  cards.forEach((c, i) => { if (c.t && t < c.t) return; const k = c.t ? Math.min(1, (t - c.t) / 140) : 1, tx = x0 + i * step; drawCard(c, Math.round(198 + (tx - 198) * k), Math.round(62 + (y - 62) * k), hideSecond && i === 1); });
 }
 function tinyBack(x, y) { R(x, y, 11, 15, '#000'); R(x + 1, y + 1, 9, 13, '#7a1c16'); R(x + 2, y + 2, 7, 11, '#a8322c'); R(x + 4, y + 5, 3, 5, '#ffd75a'); }
 function seatBadge(s, i, cx, cy, t) {
-  const m = rz.m, rev = m.phase === 'reveal' || m.phase === 'done', y = cy - 18, dim = !s.alive;
+  const m = rz.m, rev = m.phase === 'reveal' || m.phase === 'done', y = cy - 18, dim = !s.alive && (revealDone() || s.outRound !== m.round);
   // line 1: what just happened (+12 / -8), or what they are doing now
-  if (!s.alive && s.place) mini('OUT ' + ORD(s.place), cx, y, '#c8322c');
-  else if (rev && s.last) mini(resultWord(s.last), cx, y, s.last.net > 0 ? '#84c07a' : s.last.net < 0 ? '#e86a5a' : '#b89a6a');
+  const decided = revealDone() || (s.outRound != null && s.outRound !== m.round);   // this round's results wait for the dealer; an earlier knockout is old news
+  if (!s.alive && s.place && decided) mini('OUT ' + ORD(s.place), cx, y, '#c8322c');
+  else if (rev && s.last && decided) mini(resultWord(s.last), cx, y, s.last.net > 0 ? '#84c07a' : s.last.net < 0 ? '#e86a5a' : '#b89a6a');
+  else if (rev && s.last) { const tt = handTotal(s.last.pc).total; mini(tt > 21 ? 'BUST' : 'STANDS ' + tt, cx, y, tt > 21 ? '#e86a5a' : '#f0e2bd'); }   // turned over, waiting on the dealer
   else if (s.away) mini('AWAY', cx, y, '#8a7a5a');
   else if (m.phase === 'play' && m.hands && m.hands[i]) { const hh = m.hands[i]; mini(hh.done ? 'DONE' : 'THINKING', cx, y, hh.done ? '#84c07a' : '#b89a6a'); }   // 12-21 (Eric): no totals while the round is played
   else if (m.phase === 'bet') mini(rz.moved(s) ? 'BET IN' : 'BETTING', cx, y, rz.moved(s) ? '#84c07a' : '#b89a6a');
@@ -1596,7 +1634,7 @@ function seatBadge(s, i, cx, cy, t) {
   mini(s.name, cx, y + 14, dim ? '#a8906a' : '#f0e2bd');
   // the cards, centred under: none while bets are being placed, the first one face up once dealt, the whole hand when settled
   if (rev && s.last && (s.alive || s.outRound === m.round)) tinyMid(s.last.pc, cx, y + 21);
-  else if (s.alive && m.phase === 'play' && m.hands && m.hands[i]) { tinyCard(m.hands[i].cards[0], cx - 12, y + 21); tinyBack(cx + 1, y + 21); }   // 12-21 (Eric): only their first card while the round is played; it stays at two
+  else if (s.alive && m.phase === 'play' && m.hands && m.hands[i]) { const t0 = dealtAt(i, 0), t1 = dealtAt(i, 1); if (!t0 || t >= t0) tinyCard(m.hands[i].cards[0], cx - 12, y + 21); if (!t1 || t >= t1) tinyBack(cx + 1, y + 21); }   // 12-21 (Eric): only their first card while the round is played; it stays at two
 }
 // what a seat's hand came to, for the line above its coin: WIN +12, LOSE -8, BUST -8, BLACKJACK +15, PUSH
 function resultWord(l) { const d = l.net, n = (d > 0 ? ' +' : d < 0 ? ' -' : '') + (d ? short(Math.abs(d)) : ''); return (l.outcome === 'blackjack' ? 'BLACKJACK' : l.outcome === 'bust' ? 'BUST' : l.outcome === 'push' ? 'PUSH' : d > 0 ? 'WIN' : 'LOSE') + n; }
@@ -1607,11 +1645,12 @@ function drawRoyale(t) {
   const m = rz && rz.m, live = m && (m.phase === 'play' || m.phase === 'reveal' || m.phase === 'done');
   // the shoe, small, at the head of the table; the dealer's name and cards in the middle of the felt
   for (let i = 2; i >= 0; i--) { R(194 + i, 61 - i, 13, 18, '#000'); if (backSpr) g.drawImage(backSpr, 0, 0, CW, CH, 195 + i, 62 - i, 11, 16); }   // the shoe stays in the upper right
-  const dt = dealer.length && live ? (hole ? '?' : String(handTotal(dealer).total)) : '';
+  const shownD = m && m.phase === 'reveal' && rReveal ? dealer.filter((c, k) => k === 0 || t >= dealerCardAt(k)) : dealer;
+  const dt = dealer.length && live ? (hole || shownD.length < 2 ? '?' : String(handTotal(shownD).total)) : '';
   if (m && m.hands && m.phase === 'reveal') mini('DECK ' + m.left, 201, 81, '#d9c9a0');   // what is left of the round's deck (shown once it is over: during it, the count would give hits away)
   if (!m || m.phase === 'go' || rz.phase === 'seating') { drawWaiting(t); return; }
   textC('DEALER' + (dt ? ' ' + dt : ''), TX, 77, '#ffd75a');
-  if (live) handMid(dealer, 87, t, hole);
+  if (live) handMid(dealer, 87, t, hole || (m && m.phase === 'reveal' && rReveal && t < rReveal.at + DEALER_FLIP_MS));
   if (state === 'draft' || state === 'replace') { drawDraftBox(t); return; }
   // the five others on the corners of a hexagon, clockwise from you
   for (let k = 1; k < SEATS; k++) { const i = (m.me + k) % m.seats.length, s = m.seats[i], [x, y] = RSEAT[k]; if (s) seatBadge(s, i, x, y, t); }
@@ -1619,13 +1658,13 @@ function drawRoyale(t) {
   const me = m.seats[m.me], rev = m.phase === 'reveal' || m.phase === 'done';
   if (me && (!(m.phase === 'play' || rev) || (!me.alive && me.outRound !== m.round))) { seatBadge(me, m.me, RSEAT[0][0], RSEAT[0][1], t); return; }   // betting, or out (no more cards): an ordinary seat   // 12-21 (Eric): while bets go round you sit like everyone else; the corner and the big cards are for the deal
   if (me) {
-    const dim = !me.alive;
+    const dim = !me.alive && (me.outRound !== m.round || revealDone());
     const mx = 32;                                  // your corner's middle line
-    if (rev && me.last && (me.alive || me.outRound === m.round)) mini(resultWord(me.last), mx, 138, me.last.net > 0 ? '#84c07a' : me.last.net < 0 ? '#e86a5a' : '#b89a6a');
+    if (rev && me.last && (me.alive || me.outRound === m.round) && revealDone()) mini(resultWord(me.last), mx, 138, me.last.net > 0 ? '#84c07a' : me.last.net < 0 ? '#e86a5a' : '#b89a6a');
     else if (m.phase === 'bet') mini(state === 'betwait' ? 'BET IN' : 'YOUR BET', mx, 138, state === 'betwait' ? '#84c07a' : '#ffd75a');
     coinLine(me.shown, mx, 145, dim);
     mini(me.name, mx, 152, dim ? '#b8a070' : '#ffd75a');
-    if (player.length) { const p = handTotal(player); mini('HAND ' + (p.soft && p.total < 21 ? (p.total - 10) + '/' + p.total : p.total), mx, 159, '#f0e2bd'); }
+    if (player.length && !dealing()) { const p = handTotal(player); mini('HAND ' + (p.soft && p.total < 21 ? (p.total - 10) + '/' + p.total : p.total), mx, 159, '#f0e2bd'); }
     if (armed) mini('NEXT 7' + (armed === 'low' ? '-' : '+'), mx, 166, (t / 160 | 0) & 1 ? '#ffd75a' : UP_COL[armed]);
     const n = player.length, step = n > 1 ? Math.min(15, Math.floor((74 - CW) / (n - 1))) : 0;
     handAt(player, 56, 137, step, t, false);
@@ -1651,7 +1690,7 @@ function drawWaiting(t) {
   }
   if (going) {                                      // 3, 2, 1 once every seat is taken
     const since = Date.now() - m.goAt - FILL_MS;
-    if (since >= 0) { const n = 3 - Math.floor(since / 1000); if (n >= 1) bigDigit(String(n), TX, 106, 8 - Math.min(2, Math.floor((since % 1000) / 250)), t); else bigWord('START!', TX, 106, 4, t); }
+    if (since >= 0) { const n = 3 - Math.floor(since / 1000); if (n >= 1) bigDigit(String(n), TX, 106, 8 - Math.min(2, Math.floor((since % 1000) / 250)), t); else bigWord('START!', TX, 106, 3, t); }
     else textC('TAKING SEATS...', TX, 104, '#f0e2bd');
   } else textC('WAITING FOR PLAYERS', TX, 104, (t / 400 | 0) & 1 ? '#ffd75a' : '#f0e2bd');
 }
@@ -1716,6 +1755,7 @@ function drawRoyaleStrip(t) {
   const waitN = m.seats.filter(q => q.alive && !rz.moved(q)).length;
   let say2 = '';
   if (t < toastEnd) say2 = toastMsg;
+  else if (m.phase === 'reveal' && !revealDone()) say2 = 'THE DEALER PLAYS...';
   else if (m.phase === 'reveal') say2 = state === 'result' ? (outcome === 'push' ? 'PUSH' : lastNet > 0 ? 'YOU WIN ' + short(lastNet) : lastNet < 0 ? 'YOU LOSE ' + short(-lastNet) : 'ROUND SETTLED') : 'ROUND SETTLED';
   else if (state === 'spect') say2 = 'WATCHING';
   else if (m.phase === 'bet') say2 = state === 'bet' ? 'PLACE YOUR BET' : 'WAITING FOR ' + waitN + (waitN === 1 ? ' BET' : ' BETS');

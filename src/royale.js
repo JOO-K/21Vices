@@ -21,6 +21,8 @@ import { rng } from './daily.js';
 
 export const SEATS = 6, START_COIN = 100, CUT_EVERY = 3;
 export const FILL_MS = 3000;
+export const DEALER_FLIP_MS = 400, DEALER_STEP_MS = 650, RESULT_PAUSE_MS = 500;   // the end of a round on screen: the hole card turns, then each dealer card lands, then the results
+export const dealerShowMs = n => DEALER_FLIP_MS + Math.max(0, n - 2) * DEALER_STEP_MS + RESULT_PAUSE_MS;
 // UPGRADES (12-21, Eric: "the nerfed one"): the meter, one bar less per bet than the other modes: 1/8 earns nothing,
 // 1/4 one bar, 1/2 two, Double or Nothing three. Eight bars = at the start of the next round you are offered three
 // (from the seed, so everyone can check them) and may take one; your pick goes round with your bet
@@ -42,7 +44,32 @@ export const BET_MS = 10000, TURN_MS = 25000;   // 12-21: betting quicker (was 1
 // bots take the empty seats (normal AND ranked). 0 = off: the table waits for six real players
 export const BOT_FILL_MS = 4000, BOT_STEP_MS = 2500;   // 12-21 (Eric): the first bot after 4 s, then one more every 2.5 s, not all at once
 const BET_CLOSE_MS = BET_MS + 1500, CLOSE_MS = TURN_MS + 8000, REVEAL_MS = 4200, GO_MS = 3000 + 3000 + 900,   /* bots walk in (FILL_MS), 3 2 1, START! */ SEAT_WAIT_MS = 12000, SETTLE_MS = 1300;
-const BOT_NAMES = ['OSWIN', 'HILDA', 'BRAM', 'AGNES', 'WAT', 'MAUD', 'ODO', 'ELFRIDA', 'GODWIN', 'BEATRIX', 'RAUF', 'ISOLDE'];
+// BOT USERNAMES (12-21, Eric: "should sound like usernames people would use, pretty broad"). Built from the seed's dice
+// out of a broad mix of the ways people name themselves online: word + word, a name + a number, a word + a year, a
+// lil / big / xx prefix, a repeated letter... Letters and digits only, at most 10 (the same rule as the page's Username box).
+const UA = ['DARK', 'LUCKY', 'SILENT', 'MAD', 'LIL', 'BIG', 'EPIC', 'SHY', 'CHILL', 'SALTY', 'ICY', 'RED', 'BLUE', 'GOLD', 'NEON', 'COZY', 'SPICY', 'SNEAKY', 'HAPPY', 'LAZY', 'TINY', 'WILD', 'GRIM', 'SLY', 'MEGA', 'ULTRA', 'SUPER', 'NOT', 'REAL', 'OG', 'SAD', 'RICH', 'BROKE', 'FAST', 'SLOW', 'ZEN', 'ODD', 'HOLY', 'TOXIC', 'SOFT'];
+const UN = ['WOLF', 'ACE', 'KING', 'CAT', 'NINJA', 'DOG', 'GOOSE', 'TACO', 'PANDA', 'JOKER', 'VIPER', 'FOX', 'BEAR', 'TOAST', 'BEAN', 'GHOST', 'SHARK', 'CROW', 'DUCK', 'FROG', 'MOOSE', 'RAVEN', 'TIGER', 'LLAMA', 'PIXEL', 'BYTE', 'DICE', 'CHIP', 'CARD', 'JACK', 'QUEEN', 'BLADE', 'STORM', 'NOVA', 'MANGO', 'PEACH', 'NOODLE', 'WAFFLE', 'CACTUS', 'COMET', 'GAMER', 'BANDIT', 'HUSTLER', 'PILOT', 'WIZARD', 'GOBLIN', 'KNIGHT', 'MONK', 'SAGE', 'HAWK'];
+const UP = ['JAKE', 'MIA', 'SAM', 'ALEX', 'NOAH', 'EMMA', 'LEO', 'ZOE', 'MAX', 'LILY', 'KAI', 'NINA', 'OMAR', 'IVY', 'LUCA', 'ARIA', 'BEN', 'JADE', 'ELI', 'RUBY', 'MARCO', 'SOFIA', 'DEV', 'KIM', 'RAY', 'TONY', 'MEG', 'JOSH', 'TESS', 'ANDY', 'YUKI', 'RAJ', 'PEDRO', 'HANA', 'FINN', 'NICO'];
+function botName(d) {
+  for (let k = 0; k < 12; k++) { const n = botName1(d); if (n.length <= 10) return n; }   // too long: roll again (never chop a word)
+  return 'PLAYER' + Math.floor(d() * 9000 + 1000);
+}
+function botName1(d) {
+  const pick = a => a[Math.floor(d() * a.length)], num = () => { const x = d(); return x < .35 ? String(Math.floor(d() * 99) + 1) : x < .55 ? String(Math.floor(d() * 9)) : x < .75 ? String(1985 + Math.floor(d() * 25)).slice(d() < .5 ? 2 : 0) : String(Math.floor(d() * 900) + 100); };
+  const f = d(); let n;
+  if (f < .2) n = pick(UA) + pick(UN);                       // DARKWOLF, LILTACO
+  else if (f < .38) n = pick(UP) + num();                   // JAKE99, MIA2004
+  else if (f < .52) n = pick(UN) + num();                   // TOAST7, VIPER420
+  else if (f < .62) n = pick(UN) + pick(UN);                // TACOKING, DUCKBLADE
+  else if (f < .70) n = pick(UA) + pick(UP);                // SALTYSAM, LILMIA
+  else if (f < .77) n = 'XX' + pick(UN) + 'XX';             // XXGHOSTXX
+  else if (f < .84) n = pick(UP) + pick(UN);                // ALEXWOLF
+  else if (f < .90) n = 'THE' + pick(UN);                   // THEGOOSE
+  else if (f < .95) { const w = pick(UN); n = w + w.slice(-1).repeat(1 + Math.floor(d() * 3)); }   // NOODLEEE
+  else n = pick(UA) + pick(UN) + num();                     // ICYFOX11
+  return n.replace(/[^A-Z0-9]/g, '');
+}
+
 const ELO0 = 1000, K = 32, TABLE = 'tl_royale';
 
 /* ------------------------------------------------------------------ the sim */
@@ -177,7 +204,7 @@ export const BOT_LEVELS = { easy: 900, normal: 1000, hard: 1115 };   // Play Bot
 // bots for a table: names not already taken, ratings scattered round `around` (the room's players' average)
 function makeBots(seed, taken, n, around = ELO0) {
   const used = new Set(taken), d = rng(seed + '|bots'), bots = [];
-  while (bots.length < n) { const nm = BOT_NAMES[Math.floor(d() * BOT_NAMES.length)]; if (used.has(nm)) continue; used.add(nm); const elo = Math.round(around + (d() + d() + d() - 1.5) * 120); bots.push({ pid: 'bot:' + bots.length + ':' + nm.toLowerCase(), name: nm, bot: true, elo, skill: skillFor(elo) }); }
+  while (bots.length < n) { const nm = botName(d); if (used.has(nm)) continue; used.add(nm); const elo = Math.round(around + (d() + d() + d() - 1.5) * 120); bots.push({ pid: 'bot:' + bots.length + ':' + nm.toLowerCase(), name: nm, bot: true, elo, skill: skillFor(elo) }); }
   return bots;
 }
 // the three every seat starts with: a different set each table, the same for all six (Dealer Draws rare, as everywhere)
@@ -554,7 +581,8 @@ export function createRoyale({ pid, getName, on }) {
         feed.mid = m.id; feed.subscribe();
       }
     }
-    setDeal(m, d); m.phase = 'play'; m.phaseAt = Date.now();
+    setDeal(m, d); m.phase = 'play';
+    m.phaseAt = Date.now() + (2 * Object.keys(m.hands).length + 3) * 240 + 150;   // the clock (and the bots) start once the cards are out: the screen deals them one by one (blackjack.js DEAL_STEP)
     m.seats.forEach(s => { if (s.bot) s.botNext = m.phaseAt + 1200 + Math.floor(Math.random() * 2600); });
     for (const q of Object.keys(m.early || {})) if (+q === p.r) { (m.early[q] || []).forEach(onEntry); delete m.early[q]; }
     emit('deal', { r: p.r }); emit('change'); checkClose();
@@ -573,7 +601,7 @@ export function createRoyale({ pid, getName, on }) {
       return rpc('rk_act', { p_match: m.id, p_round: m.round, p_pid: who, p_n: n, p_a: a, p_draw: draw }).then(x => {
         if (R.m !== m) return;
         if (draw === 'peek' && x.hole != null) { if (who === pid) m.peekHole = toCard(x.hole); else m.botHole[who] = toCard(x.hole); }
-        onEntry({ round: m.round, seq: x.seq, pid: who, a, draw, card: x.card, extra: x.extra });
+        onEntry({ round: m.round, seq: x.seq, pid: who, a, draw, card: x.card, extra: x.extra, answer: true });   // (the server's own answer: never skipped)
       }, e => { console.warn('rk_act', e && e.message); });
     }
     send('rq', { r: m.round, pid: who, n, a, draw });
@@ -596,9 +624,9 @@ export function createRoyale({ pid, getName, on }) {
     const m = R.m; if (!m || !e) return;
     const r = e.round != null ? e.round : e.r;
     if (r !== m.round) return;
-    if (m.phase === 'dealing') { (m.early = m.early || {})[r] = (m.early[r] || []).concat([e]); return; }   // came before our own deal finished
+    if (m.phase === 'dealing' || m.phase === 'bet') { (m.early = m.early || {})[r] = (m.early[r] || []).concat([e]); return; }   // came before our own deal finished (or before the close of betting reached us): keep it
     if (m.phase !== 'play' || e.seq < m.alog.length) return;
-    if (serverDeck(m) && e.card == null && /^p/.test(e.draw || '') && (e.pid === pid || (isHost() && /^bot:/.test(e.pid)))) return;   // our own draw: the server's answer brings it with the card
+    if (serverDeck(m) && !e.answer && e.card == null && /^p[+-]?$/.test(e.draw || '') && (e.pid === pid || (isHost() && /^bot:/.test(e.pid)))) return;   // our own CARD draw (p, p+, p-; not peek): the server's answer brings it with the card
     const card = e.card == null ? null : typeof e.card === 'number' ? toCard(e.card) : e.card;
     const extra = e.extra && e.extra.hole != null && typeof e.extra.hole === 'number' ? { ...e.extra, hole: toCard(e.extra.hole) } : e.extra || null;
     m.buf[e.seq] = { seq: e.seq, pid: e.pid, a: e.a, draw: e.draw, card, extra };
@@ -660,10 +688,11 @@ export function createRoyale({ pid, getName, on }) {
     const r = m.round; settleRound(m, c.quit || []); m.revealAt = Date.now();
     if (m.outNow.includes(m.me)) rateMe(m.seats[m.me].place);
     emit('reveal', { r, out: m.outNow }); emit('change');
-    setTimeout(() => { if (R.m !== m || dead) return; if (m.winner >= 0) finishMatch(); else startRound(r + 1); }, REVEAL_MS);
+    setTimeout(() => { if (R.m !== m || dead) return; if (m.winner >= 0) finishMatch(); else startRound(r + 1); }, REVEAL_MS + dealerShowMs(m.dealer.length));   // (longer when the dealer draws more)
   }
   function hostTick() {                             // bots take their turns; the clock stands whoever has not finished
-    const m = R.m; if (!m || m.phase !== 'play' || !isHost() || m.closing || m.busy) return;
+    const m = R.m; if (!m || m.phase !== 'play' || !isHost() || m.closing) return;
+    if (m.busy && Date.now() - (m.busyAt || 0) < 5000) return;   // one request at a time (a request with no answer in 5 s is given up)
     if (!serverDeck(m) && (m.seqNext || 0) !== m.alog.length) return;   // wait for the last draw to come back round first
     const now = Date.now(), late = now - m.phaseAt >= CLOSE_MS;
     for (const [k, h] of Object.entries(m.hands)) {
@@ -673,7 +702,7 @@ export function createRoyale({ pid, getName, on }) {
       else if (late || !m.present.has(s.pid)) a = 'S';
       if (a == null) continue;
       const draw = drawFor_(h, a) || 'none';
-      m.busy = true; const done = () => { m.busy = false; };
+      m.busy = true; m.busyAt = Date.now(); const done = () => { m.busy = false; };
       const pr = request(s.pid, h.acts.length, a, draw); if (pr && pr.then) pr.then(done, done); else done();
       return;
     }

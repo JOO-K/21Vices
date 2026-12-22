@@ -77,7 +77,7 @@ begin
   select * into r from public.rk_round where match = p_match and round = p_round;
   if not found then raise exception 'no such round'; end if;
   if not r.done then raise exception 'not over yet'; end if;
-  return jsonb_build_object('drawn', r.drawn, 'hands', (select jsonb_object_agg(q, to_jsonb(public.rk_hand(r.hands -> q)[1:2])) from unnest(r.seats) q));   -- (the starting two of every seat)
+  return jsonb_build_object('drawn', r.drawn, 'hands', (select jsonb_object_agg(q, to_jsonb((public.rk_hand(r.hands -> q))[1:2])) from unnest(r.seats) q));   -- (the starting two of every seat)
 end $$;
 
 revoke all on function public.rk_reveal(text, int) from public;
