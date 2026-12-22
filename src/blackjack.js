@@ -1535,7 +1535,7 @@ function drawStash(t) {
 }
 function axPt(e) { const r = ax.getBoundingClientRect(); return [(e.clientX - r.left) * AX_W / (r.width || 1), (e.clientY - r.top) * AX_H / (r.height || 1)]; }
 function axHit(x, y) { return axButtons().findIndex(b => x >= b.x - 1 && x <= b.x + b.w && y >= b.y - 1 && y <= b.y + b.h); }
-function onAx(e) { e.preventDefault(); e.stopPropagation(); audioInit(); const [x, y] = axPt(e), i = axHit(x, y); if (i < 0) return; const b = axButtons()[i]; if (b.off) { toast(state !== 'bet' ? 'BETWEEN HANDS ONLY' : 'NOTHING THERE TO MOVE', 1400); return; } sfx.btn(); b.act(); }
+function onAx(e) { e.preventDefault(); e.stopPropagation(); audioInit(); const [x, y] = axPt(e), i = axHit(x, y); if (i < 0) return; const b = axButtons()[i]; if (b.off) { toast(b.why || (state !== 'bet' ? 'BETWEEN HANDS ONLY' : 'NOTHING THERE TO MOVE'), 1600); return; } sfx.btn(); b.act(); }
 function onAxMove(e) { const [x, y] = axPt(e); axSel = axHit(x, y); }
 function onAxLeave() { axSel = -1; }
 
@@ -2336,8 +2336,10 @@ function qButtons() {
   if (!rz) return [];
   const p = rz.phase, bs = [];
   if (p === 'lobby' || p === 'done') {
-    bs.push({ x: 10, y: 44, w: 160, h: 26, label: 'QUEUE NORMAL', col: BTN_COL[2], act: () => qGo('normal') });   // 12-21 (Eric): large buttons, no notes under them
-    bs.push({ x: 10, y: 75, w: 160, h: 26, label: 'QUEUE RANKED', col: BTN_COL[1], act: () => qGo('ranked') });
+    // 12-22 (Eric): the people queues are COMING SOON on the live site (bots only while the bots get better); they still work on this machine
+    const soon = !DEV, why = soon ? 'COMING SOON. PLAY BOTS FOR NOW' : null;
+    bs.push({ x: 10, y: 44, w: 160, h: 26, label: 'QUEUE NORMAL', col: BTN_COL[2], off: soon, why, act: () => qGo('normal') });   // 12-21 (Eric): large buttons, no notes under them
+    bs.push({ x: 10, y: 75, w: 160, h: 26, label: 'QUEUE RANKED', col: BTN_COL[1], off: soon, why, act: () => qGo('ranked') });
     [['EASY', 'easy'], ['NORMAL', 'normal'], ['HARD', 'hard']].forEach(([label, lv], k) => bs.push({ x: 10 + k * 55, y: 117, w: 50, h: 26, label, col: BTN_COL[3], act: () => { if (!qName()) { toast('TYPE A USERNAME FIRST (TOP LEFT)', 2200); return; } rz.fillBots(lv); } }));   // Play Bots, at three strengths
   } else if (p === 'queue') {
     bs.push({ x: 10, y: 104, w: 160, h: 18, label: 'CANCEL', col: BTN_COL[0], act: () => rz.cancel() });
@@ -2379,7 +2381,8 @@ function drawQueue(t) {
   const bs = qButtons();
   bs.forEach((b, k) => {
     R(b.x - 1, b.y - 1, b.w + 2, b.h + 2, k === axSel ? '#ffd75a' : '#000'); R(b.x, b.y, b.w, b.h, b.col[0]); R(b.x, b.y, b.w, 2, b.col[1]); R(b.x, b.y + b.h - 2, b.w, 2, b.col[2]);
-    textC(b.label, b.x + b.w / 2, b.y + Math.floor((b.h - 7) / 2), '#fff', 1, 1, '#000');
+    textC(b.label, b.x + b.w / 2, b.y + Math.floor((b.h - 7) / 2) - (b.why ? 4 : 0), '#fff', 1, 1, '#000');
+    if (b.why) { R(b.x - 1, b.y - 1, b.w + 2, b.h + 2, 'rgba(12,6,3,0.6)'); mini('COMING SOON', b.x + b.w / 2, b.y + 16, '#ffd75a'); }
   });
 }
 
