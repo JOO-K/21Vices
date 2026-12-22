@@ -211,7 +211,7 @@ let offers = [], offerSel = 0, draftRow = 0, pickTp = null, slotSel = 0;   // th
 // round's dealer cards (in Royale the dealer has his own shoe, the same for every seat); racts = what you chose this hand
 let royale = false, rz = null, dshoe = null, racts = '', rbet = 0, rWarned = false, rPick = null;   // rPick = the upgrade you took this round ({ i, slot }), sent with your bet
 let practice = false, seedStr = '';
-let hoverTrick = -1;                                   // which of the foe's tricks the pointer is on (its description shows)
+let hoverTrick = -1, shopHover = -1;                                   // which of the foe's tricks the pointer is on (its description shows)
 let campaign = false, cz = null, faceSpr = {}, foeCardSpr = {}, campName = '', campSpr = null, foeHand = [], foeHand2 = [], foeIdx = 0, foeHole = true;   // CAMPAIGN (campaign.js): the run; the foes' faces; the foe's name in the strip                   // practice = random cards, nothing counts toward the day
 let meter = 0;                                        // how far toward the next upgrade offer (1 = an offer is due)
 // the smallest bet button allowed on the hand about to be played: 0 = any, 1 = 1/4 and up, 3 = Double or Nothing only
@@ -1341,6 +1341,13 @@ function drawPanel(t) {
     textC('UPGRADE', 265, 73, UP_COL[tp]);
     R(243, 82, 44, 1, '#b89a62');
     UP_SCROLL[tp].forEach((ln, k) => textC(ln, 265, 86 + k * 8, '#2a1408'));
+  } else if (campaign && cz && state === 'shop' && cz.shop && cz.shop[shopHover]) {   // a card in the shop under the pointer: the same scroll
+    const tp = cz.shop[shopHover].tp;
+    R(PX - 2, 61, PW + 4, 61, '#3e2714');
+    g.drawImage(scrollSpr, 218, 62);
+    textC(TIER[tp].toUpperCase(), 265, 73, UP_COL[tp]);
+    R(243, 82, 44, 1, '#b89a62');
+    UP_SCROLL[tp].forEach((ln, k) => textC(ln, 265, 86 + k * 8, '#2a1408'));
   } else if (campaign && cz && cz.tricks[hoverTrick]) {   // 12-22 (Eric): a foe's trick under the pointer: the same scroll, saying what it does
     const ab = cz.tricks[hoverTrick][0], nm = ABILITY[ab].name;
     R(PX - 2, 61, PW + 4, 61, '#3e2714');
@@ -1708,19 +1715,19 @@ function shopBack() {
   if (it && cz.placed) { it.sold = true; bank -= it.price; creditBlink = performance.now(); sfx.coin(); }
   cz.buying = -1; cz.placed = false; state = 'shop'; sel = 0;
 }
-function leaveShop() { cz.shopped = true; state = 'actdone'; sel = 0; }
+function leaveShop() { cz.shopped = true; if (ACTS[cz.act + 1]) nextAct(); else { state = 'actdone'; sel = 0; } }   // 12-22 (Eric): out of the shop and straight into the next act
 function drawShop(t) {
   (cz.shop || []).forEach((it, i) => {
     const cx = 46 + i * 66, on = i === offerSel && draftRow === 0;
-    R(cx - 22, 72, 44, 78, 'rgba(12,6,3,0.82)'); R(cx - 22, 72, 44, 1, '#c9912a'); R(cx - 22, 149, 44, 1, '#c9912a');   // a dark stall board under each, so it reads over the paint
+    R(cx - 10, 84, 28, 48, 'rgba(0,0,0,0.45)'); R(cx - 11, 83, 28, 48, 'rgba(0,0,0,0.6)');   // 12-22 (Eric): a heavy drop shadow, not a board
+    R(cx - 20, 131, 40, 17, 'rgba(12,6,3,0.78)');   // a dark band only behind the words, so they read over the paint
     if (on && !it.sold) R(cx - 17, 77, 34, 54, (t / 160 | 0) & 1 ? '#fff' : '#ffd75a');
     g.drawImage(cardSpr[it.tp], 0, 0, 28, 48, cx - 14, 80, 28, 48);
     mini(TIER[it.tp].toUpperCase(), cx, 132, UP_COL[it.tp] === '#8a6a3a' ? '#b89a6a' : UP_COL[it.tp]);
     const pw = 9 + tw(String(it.price)); g.drawImage(coinG[7], Math.round(cx - pw / 2), 140); text(String(it.price), Math.round(cx - pw / 2) + 9, 140, bank >= it.price ? '#ffd75a' : '#8a5a3a');
     if (it.sold) { R(cx - 14, 80, 28, 48, 'rgba(10,5,2,0.7)'); textC('SOLD', cx, 100, '#c8322c'); }
   });
-  const sh = cz.shop && cz.shop[offerSel];
-  if (sh && draftRow === 0) { const ln = UP_SCROLL[sh.tp].join(' '), w = miniW(ln) + 8; R(TX - w / 2 | 0, 154, w, 9, 'rgba(12,6,3,0.85)'); mini(ln, TX, 156, '#f0e2bd'); }   // what the one you are on does
+
 }
 function nextAct() { cz.act++; cz.foe = 0; cz.rare = false; bank = ACTS[cz.act].foes[0].coin; runBest = bank; creditBlink = performance.now(); sfx.coin(); goMap(); }   // 12-22 (Eric): a new act starts you level with its first foe's coin
 function newCampaign(act = 0) {                      // act > 0: TESTING (the act list in the side panel) - straight to that act, with its first foe's coin
@@ -1847,7 +1854,7 @@ function drawCampFelt(t) {
     textC('YOU ' + short(bank) + '   ' + f.short + ' ' + short(cz.oc), TX, 92, '#f0e2bd');
     textC(gap > 0 ? 'YOU LEAD BY ' + short(gap) : gap < 0 ? 'YOU TRAIL BY ' + short(-gap) : 'DEAD EVEN', TX, 104, gap > 0 ? '#a8d46a' : gap < 0 ? '#e89a8a' : '#f0e2bd');
     mini('YOU BOTH PLAY THE DEALER', TX, 124, '#b89a6a');
-    mini(extra ? 'MORE COIN AFTER THIS HAND WINS IT' : 'MORE COIN AFTER HAND ' + C_ROUNDS + ' WINS THE FIGHT', TX, 132, '#8a7a5a');
+    mini(extra ? 'MORE COIN AFTER THIS HAND WINS IT' : 'MORE COIN AFTER HAND ' + C_ROUNDS + ' WINS THE WAGER', TX, 132, '#8a7a5a');
   }
   const tr = cz.trick, age = tr ? t - tr.at : 1e9;
   if (tr && tr.ab === 'cry' && age < 2600) for (let k = 0; k < 46; k++) {   // tears: a blue rain over the felt
@@ -1899,11 +1906,14 @@ function buildPainting(k = ACTS[cz.act].paint || 'tavern') {
   return paints[k].ok ? paints[k].im : null;
 }
 // the painting in its gilt frame with a plaque on top (the act's map; the shop)
-function drawPainted(key, sign) {
-  const paintSpr = buildPainting(key);
-  R(PAINT_X - 4, PAINT_Y - 4, PAINT_W + 8, PAINT_H + 8, '#1c100a');               // a gilt frame
+function drawFrame() {                              // the gilt frame round the board (the maps, the shop, the screens between fights)
+  R(PAINT_X - 4, PAINT_Y - 4, PAINT_W + 8, PAINT_H + 8, '#1c100a');
   R(PAINT_X - 3, PAINT_Y - 3, PAINT_W + 6, PAINT_H + 6, '#c9912a'); R(PAINT_X - 2, PAINT_Y - 2, PAINT_W + 4, PAINT_H + 4, '#8a6218'); R(PAINT_X - 1, PAINT_Y - 1, PAINT_W + 2, PAINT_H + 2, '#2a180c');
   for (let k = 0; k < PAINT_W + 6; k += 6) { R(PAINT_X - 3 + k, PAINT_Y - 3, 2, 1, '#fff3c4'); R(PAINT_X - 3 + k, PAINT_Y + PAINT_H + 2, 2, 1, '#e6c35a'); }
+}
+function drawPainted(key, sign) {
+  const paintSpr = buildPainting(key);
+  drawFrame();
   if (paintSpr) g.drawImage(paintSpr, PAINT_X, PAINT_Y); else R(PAINT_X, PAINT_Y, PAINT_W, PAINT_H, '#24150a');
   const sw = tw(sign) + 12, sx = TX - sw / 2 | 0;
   R(sx - 1, PAINT_Y - 5, sw + 2, 13, '#1c100a'); R(sx, PAINT_Y - 4, sw, 11, '#c9912a'); R(sx + 1, PAINT_Y - 3, sw - 2, 9, '#2a180c'); textC(sign, TX, PAINT_Y - 2, '#ffd75a');
@@ -1932,7 +1942,7 @@ function drawCampScreen(t) {
   if (state === 'map') { drawTavern(t); return; }
   if (state === 'shop') { drawPainted('market', 'THE SHOP'); drawShop(t); return; }   // 12-22 (Eric): the shop over the whole board, a market behind it
   const a = ACTS[cz.act], f = foe(), x0 = 82;
-  R(12, 57, 199, 108, '#000'); R(13, 58, 197, 106, '#c9912a'); R(14, 59, 195, 104, '#1c100a');
+  drawFrame(); R(PAINT_X, PAINT_Y, PAINT_W, PAINT_H, '#1c100a'); for (let y = PAINT_Y + 1; y < PAINT_Y + PAINT_H; y += 3) R(PAINT_X, y, PAINT_W, 1, '#22140c');   // 12-22 (Eric): the whole board, no gaps
   const face = (id, col, x) => { R(21, 73, 52, 52, col); R(22, 74, 50, 50, '#2a180c'); drawFace(id, 23, 75, 2); if (x) { R(22, 74, 50, 50, 'rgba(10,5,2,0.45)'); crossOut(24, 76, 46); } };
   if (state === 'intro') {                          // what it does on the left; its trick as a card on the right
     const L = 20;
@@ -1957,19 +1967,19 @@ function drawCampScreen(t) {
     mini('COIN ' + short(f.coin) + (f.boss ? '. THE BOSS.' : '.'), TX, 152, f.boss ? '#e8964a' : '#b89a6a');
   } else if (state === 'runover') {
     textS('RUN OVER', Math.round(TX - tw('RUN OVER', 2) / 2), 62, '#c8322c', '#000', 2, 2);
-    R(TX - 15, 75, 30, 30, '#c8322c'); R(TX - 14, 76, 28, 28, '#2a180c'); drawFace(f.id, TX - 12, 78, 1);   // the one who beat you, half size, over its name
-    textC(f.name + ' TAKES THE FIGHT.', TX, 110, '#ffd75a');
-    mini('YOU ' + short(bank) + '   ' + f.short + ' ' + short(cz.last ? cz.last.oc : cz.oc), TX, 122, '#b89a6a');
-    mini(bank <= 0 ? 'YOU WENT BROKE.' : 'IT ENDED WITH MORE COIN.', TX, 130, '#e89a8a');
-    mini('BEATEN THIS RUN: ' + cz.foe + ' OF ' + a.foes.length, TX, 143, '#f0e2bd');
-    mini('YOUR BEST: ' + bestLabel(), TX, 151, '#8a7a5a');
-  } else {
-    textS(a.name + ' CLEARED!', Math.round(TX - tw(a.name + ' CLEARED!', 2) / 2), 62, (t / 300 | 0) & 1 ? '#fff3c4' : '#ffd75a', '#000', 2, 2);
-    face(f.id, '#c9912a', true);
-    text('YOU WALK OUT', x0, 82, '#b89a6a'); text('WITH', x0, 92, '#b89a6a'); g.drawImage(spr[16], x0 + 30, 88); text(short(bank), x0 + 50, 89, '#ffd75a', 2, 2);
+    R(TX - 10, 82, 20, 20, '#c8322c'); R(TX - 9, 83, 18, 18, '#2a180c'); g.drawImage(faceSpr[f.id], 0, 0, 24, 24, TX - 8, 84, 16, 16);   // the one who beat you, small, clear of the title
+    textC(f.name + ' TAKES THE WAGER.', TX, 108, '#ffd75a');
+    mini('YOU ' + short(bank) + '   ' + f.short + ' ' + short(cz.last ? cz.last.oc : cz.oc), TX, 120, '#b89a6a');
+    mini(bank <= 0 ? 'YOU WENT BROKE.' : 'IT ENDED WITH MORE COIN.', TX, 128, '#e89a8a');
+    mini('BEATEN THIS RUN: ' + cz.foe + ' OF ' + a.foes.length, TX, 141, '#f0e2bd');
+    mini('YOUR BEST: ' + bestLabel(), TX, 149, '#8a7a5a');
+  } else {                                          // 12-22 (Eric): smaller and centred
+    textC(a.name + ' CLEARED!', TX, 64, (t / 300 | 0) & 1 ? '#fff3c4' : '#ffd75a', 1, 2);
+    R(TX - 10, 84, 20, 20, '#c9912a'); R(TX - 9, 85, 18, 18, '#2a180c'); g.drawImage(faceSpr[f.id], 0, 0, 24, 24, TX - 8, 86, 16, 16); crossOut(TX - 8, 86, 16);
+    textC('YOU WALK OUT WITH', TX, 112, '#b89a6a');
+    const kw = 10 + tw(short(bank)), kx = Math.round(TX - kw / 2); g.drawImage(coinG[7], kx, 123); text(short(bank), kx + 10, 123, '#ffd75a');
     const nx = ACTS[cz.act + 1];
-    mini(nx ? nx.name + ': ' + nx.title : 'THE NEXT ACT IS STILL', x0, 116, '#f0e2bd', -1);
-    mini(nx ? 'AWAITS.' : 'BEING BUILT.', x0, 124, '#b89a6a', -1);
+    mini(nx ? 'NEXT: ' + nx.name + ' - ' + nx.title : 'THE NEXT ACT IS STILL BEING BUILT.', TX, 140, '#f0e2bd');
   }
 }
 
@@ -2499,10 +2509,11 @@ function onMove(e) {
   if (state === 'draft') for (let k = 0; k < 3; k++) { const cx = 46 + k * 66; if (x >= cx - 20 && x <= cx + 20 && y >= 70 + DY && y <= 158 + DY) { offerSel = k; draftRow = 0; } }
   if (!helpOn && (state === 'bet' || state === 'deal' || state === 'play' || state === 'dealer' || state === 'result' || state === 'draft' || state === 'replace')) for (let k = 0; k < MAX_TOKENS; k++) { const r = invRect(k); if (x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h) hoverUp = k; }
   if (i >= 0 && state !== 'name') sel = i;
+  shopHover = -1; if (state === 'shop') for (let k = 0; k < 3; k++) { const cx = 46 + k * 66; if (x >= cx - 14 && x < cx + 14 && y >= 80 + DY && y < 128 + DY) shopHover = k; }
   hoverTrick = -1;                                  // the foe's tricks, top right of the felt
   if (campaign && cz && x >= 122 && x < 180) { const k = Math.floor((y - DY - 60) / 8); if (k >= 0 && k < cz.tricks.length && !(state === 'bet' || CAMP_SCREENS.has(state) || state === 'draft' || state === 'replace')) hoverTrick = k; }
 }
-function onLeave() { hoverTrick = -1; hoverUp = -1; dragY = null; }
+function onLeave() { hoverTrick = -1; shopHover = -1; hoverUp = -1; dragY = null; }
 function onWheel(e) { if (state !== 'over') return; e.preventDefault(); scroll += Math.sign(e.deltaY) * ROWH; }
 function onUp() { dragY = null; }
 function eat(e) { e.stopPropagation(); if (e.type === 'contextmenu') e.preventDefault(); }
@@ -2595,7 +2606,7 @@ export function start(hostEl, options) {
 
   // tiny debug handle, only with ?debug: __bj() reads, __bj({ bank, inv, offer, idle }) pokes (tests)
   if (opts.debug) window.__rz = () => rz;
-  if (opts.debug) window.__cz = o => { if (o && cz) Object.assign(cz, o); return cz && { ...cz, st: state, bank, p: handTotal(player).total, d: handTotal(dealer).total, pc: player.map(c => c.r + (c.m ? '-' + c.m : '')), dc: dealer.map(c => c.r), slots: slots.slice(), meter }; };
+  if (opts.debug) window.__cz = o => { if (o && cz) { const { st, ...rest } = o; Object.assign(cz, rest); if (st) state = st; } return cz && { ...cz, st: state, bank, p: handTotal(player).total, d: handTotal(dealer).total, pc: player.map(c => c.r + (c.m ? '-' + c.m : '')), dc: dealer.map(c => c.r), slots: slots.slice(), meter }; };
   if (opts.debug) window.__bj = o => {
     if (o) { if (o.bank != null) bank = o.bank; if (o.slots) slots = o.slots; if (o.hand != null) runHands = o.hand; if (o.meter != null) meter = o.meter; if ('offer' in o) offer = o.offer; if (o.idle) idleAt -= o.idle; }
     return { rz: rz && { phase: rz.phase, round: rz.m && rz.m.round, mp: rz.m && rz.m.phase, seats: rz.m && rz.m.seats.map(s => [s.name, s.coin, s.alive, s.place]) }, racts, st: state, bank, bet, hands, best, out: outcome, p: handTotal(player).total, d: handTotal(dealer).total, dn: dealer.length, day, runNo, slots: slots.slice(), offers: offers.slice(), meter, hand: runHands, minIdx: minIdx(), practice, infinite, stash, seed: seedStr, peeked, shielded, pop: popKind, help: helpOn, title: !!titleSpr, armed, offer, nm: nm.join(''), ns, run: runBest, rank: myRank, board, attract: isAttract(performance.now()), last: player.length ? player[player.length - 1].r : 0 };

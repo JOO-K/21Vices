@@ -40,7 +40,7 @@ const LINES = {
   cTurn: [["{foe}'s turn.", 'sly', 0], ['{foe} plays now.', 'sly', 0]],
   trick: [['Ha! {foe} has a trick.', 'smug', 3], ['{foe} plays dirty.', 'smug', 3]],
   cWon: [['{foe} is beaten. Onward.', 'sly', 0]],
-  cOver: [['{foe} wins the fight. Your run is over.', 'smug', 0]],
+  cOver: [['{foe} wins the wager. Your run is over.', 'smug', 0]],
   cActDone: [['{foe} falls. The act is yours.', 'sour', 0]],
 };
 const FLAME = { x: 133, y: 71 };                       // where the candle burns: the light everything is shaded and lit from
